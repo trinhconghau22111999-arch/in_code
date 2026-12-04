@@ -80,4 +80,15 @@
         android:textColorHint="#707070"
         android:textSize="18sp" />
 
+    <!-- Danh sach ma da quet trong phien nay: ma moi nhat nam tren cung, ma cu bi day xuong duoi (cuon xem). -->
+    <ListView
+        android:id="@+id/scan_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_input_field"
+        android:divider="#33FFFFFF"
+        android:dividerHeight="1dp" />
+
 </LinearLayout>

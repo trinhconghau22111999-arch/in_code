@@ -6,11 +6,14 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.view.ViewGroup
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.widget.ArrayAdapter
+import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -46,6 +49,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class CameraActivity : AppCompatActivity() {
 
     private lateinit var scanOutput: ScanOutputController
+    private lateinit var scanList: ListView
+    private lateinit var scanListAdapter: ArrayAdapter<String>
     private var started = false
     private var connected = false
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -101,6 +106,19 @@ class CameraActivity : AppCompatActivity() {
         previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         scanPlaceholder = findViewById(R.id.scan_placeholder)
         btnTorch = findViewById(R.id.btn_torch)
+
+        // Danh sach ma da quet (phien nay): ma moi nhat luon o tren cung
+        scanListAdapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1) {
+            override fun getView(position: Int, convertView: android.view.View?, parent: ViewGroup): android.view.View {
+                val v = super.getView(position, convertView, parent) as TextView
+                v.setTextColor(Color.WHITE)
+                v.textSize = 16f
+                v.setPadding(v.paddingLeft, dp(12), v.paddingRight, dp(12))
+                return v
+            }
+        }
+        scanList = findViewById(R.id.scan_list)
+        scanList.adapter = scanListAdapter
 
         findViewById<TextView>(R.id.btn_settings).setOnClickListener {
             startActivity(Intent(this, ScanSettingsActivity::class.java))
@@ -322,6 +340,7 @@ class CameraActivity : AppCompatActivity() {
         scanOutput.send(content) { ok ->
             if (ok) {
                 scanOutput.show(content)
+                addToScanList(content)
                 ScanHistoryStore.addEntry(this, content)
             } else {
                 toast("Chưa gửi được sang máy tính - hãy quét lại.")
@@ -329,6 +348,17 @@ class CameraActivity : AppCompatActivity() {
         }
         return 1500L
     }
+
+    /** Them ma moi len DAU danh sach va cuon len dau; ma cu nhat bi bo khi vuot gioi han. */
+    private fun addToScanList(content: String) {
+        scanListAdapter.insert(content, 0)
+        while (scanListAdapter.count > MAX_LIST_ITEMS) {
+            scanListAdapter.remove(scanListAdapter.getItem(scanListAdapter.count - 1))
+        }
+        scanList.setSelection(0)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun scheduleRearm(delayMs: Long) {
         rearmRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -398,6 +428,7 @@ class CameraActivity : AppCompatActivity() {
     companion object {
         private const val REQUEST_CODE_PERMISSIONS = 2001
         private const val REQUEST_CODE_CAMERA = 2002
+        private const val MAX_LIST_ITEMS = 500
         const val PREFS_NAME = "home_camera"
         /** Ma ghep noi CO DINH, dung chung voi app may tinh. */
         const val FIXED_ROOM_CODE = "BANHTHITUNG"
