@@ -14,6 +14,14 @@
         android:gravity="center_vertical|end"
         android:orientation="horizontal">
 
+        <!-- Day LED xanh duong: sang va chay khi dang ket noi thanh cong -->
+        <Com.hau.name.LedStripView
+            android:id="@+id/led_strip"
+            android:layout_width="0dp"
+            android:layout_height="24dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="12dp" />
+
         <TextView
             android:id="@+id/btn_settings"
             android:layout_width="wrap_content"

@@ -53,6 +53,7 @@ class CameraActivity : AppCompatActivity() {
     private lateinit var scanListAdapter: ArrayAdapter<String>
     private var started = false
     private var connected = false
+    private lateinit var ledStrip: LedStripView
     private val mainHandler = Handler(Looper.getMainLooper())
 
     // ---- quet ma ----
@@ -78,6 +79,7 @@ class CameraActivity : AppCompatActivity() {
             runOnUiThread {
                 connected = connectedCount > 0
                 scanOutput.setConnected(connected)
+                ledStrip.setConnected(connected)
             }
         }
     }
@@ -100,6 +102,8 @@ class CameraActivity : AppCompatActivity() {
         setContentView(R.layout.activity_camera)
         scanOutput = ScanOutputController(findViewById(R.id.scan_output))
         scanOutput.setConnected(false)
+        ledStrip = findViewById(R.id.led_strip)
+        ledStrip.setConnected(false)
 
         previewView = findViewById(R.id.preview)
         // TextureView de bo goc khung quet (SurfaceView khong bi cat theo outline)
