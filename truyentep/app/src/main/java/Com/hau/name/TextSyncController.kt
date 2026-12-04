@@ -8,7 +8,6 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.widget.Button
 import android.widget.EditText
-import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import java.util.concurrent.Executors
@@ -26,9 +25,7 @@ import java.util.concurrent.Executors
 class TextSyncController(
     private val activity: AppCompatActivity,
     private val editInput: EditText,
-    private val textStatus: TextView,
-    private val btnPaste: Button,
-    private val btnClearBox: Button
+    private val btnPaste: Button
 ) {
     private val executor = Executors.newSingleThreadExecutor()
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -51,7 +48,6 @@ class TextSyncController(
             }
         })
         btnPaste.setOnClickListener { pasteFromClipboard() }
-        btnClearBox.setOnClickListener { clearBoxOnly() }
         setConnected(false)
     }
 
@@ -60,19 +56,14 @@ class TextSyncController(
     fun setConnected(connected: Boolean) {
         editInput.isEnabled = connected
         btnPaste.isEnabled = connected
-        btnClearBox.isEnabled = connected
         val a = if (connected) 1f else 0.4f
         editInput.alpha = a
         btnPaste.alpha = a
-        btnClearBox.alpha = a
         editInput.hint = if (connected) "Gõ ở đây…" else "Chưa kết nối - chưa gõ được"
-        if (connected) {
-            setStatus("Sẵn sàng")
-        } else {
+        if (!connected) {
             editInput.clearFocus()
             val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             imm.hideSoftInputFromWindow(editInput.windowToken, 0)
-            setStatus("Kết nối máy tính thành công mới gõ được")
         }
     }
 
@@ -94,14 +85,13 @@ class TextSyncController(
         Toast.makeText(activity, "Đã dán ${text.length} ký tự", Toast.LENGTH_SHORT).show()
     }
 
-    /** Lam trong o nhap tren dien thoai, KHONG gui thao tac xoa nao sang may tinh. */
-    private fun clearBoxOnly(keepStatus: Boolean = false) {
+    /** Lam trong o nhap tren dien thoai (tu dong sau khi bam Enter), KHONG gui thao tac xoa nao sang may tinh. */
+    private fun clearBoxOnly() {
         ignoreChanges = true
         editInput.setText("")
         ignoreChanges = false
         latestText = ""
         executor.execute { sentText = "" }
-        if (!keepStatus) setStatus("Đã làm trống ô (chữ trên web giữ nguyên)")
     }
 
     private fun submitSync(target: String) {
@@ -109,10 +99,7 @@ class TextSyncController(
     }
 
     private fun syncOnce(target: String) {
-        if (target == sentText) {
-            setStatus("✓ Đã gửi")
-            return
-        }
+        if (target == sentText) return
         val old = sentText
         var p = 0
         val max = minOf(old.length, target.length)
@@ -126,16 +113,14 @@ class TextSyncController(
         val sent = CameraStreamService.instance?.sendTextEditToAllViewers(del, ins) ?: 0
         if (sent > 0) {
             sentText = target
-            setStatus("✓ Đã gửi (${target.length} ký tự)")
             // Vua bam Enter (co xuong dong) va da gui xong -> tu lam trong o tren dien thoai
             // (chu tren web giu nguyen). Chi xoa neu o chua bi go them trong luc gui.
             if (target.contains('\n')) {
                 uiHandler.post {
-                    if (!released && editInput.text.toString() == target) clearBoxOnly(keepStatus = true)
+                    if (!released && editInput.text.toString() == target) clearBoxOnly()
                 }
             }
         } else {
-            setStatus("⏳ Chưa kết nối máy tính - sẽ tự gửi lại khi kết nối")
             scheduleRetry()
         }
     }
@@ -149,10 +134,6 @@ class TextSyncController(
                 if (!released && !activity.isFinishing) submitSync(latestText)
             }, 1500L)
         }
-    }
-
-    private fun setStatus(msg: String) {
-        activity.runOnUiThread { if (!released && !activity.isDestroyed) textStatus.text = msg }
     }
 
     fun release() {

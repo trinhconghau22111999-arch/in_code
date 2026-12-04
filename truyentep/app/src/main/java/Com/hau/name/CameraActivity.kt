@@ -5,51 +5,71 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.widget.Button
+import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Buoc trung gian duy nhat cua app (khong con man hinh tick dong y / canh bao
- * pin nua - da bo theo yeu cau: app nay chi gui tep/anh THEO YEU CAU, khong
- * phai webcam quay lien tuc nen khong can loai tru toi uu pin, va cung khong
- * can mot man hinh giai thich rieng truoc khi vao camera).
+ * MAN HINH DUY NHAT cua app: chi con khung nhap chu + nut "Dan".
+ * Khong con camera, chup anh, gui/nhan tep, hien trang thai ket noi hay so may ket noi.
  *
- * Luong:
- * 1. Xin quyen CAMERA (va THONG BAO tren Android 13+) bang hop thoai he thong.
- * 2. Sau khi co quyen: doc/tao ma ghep noi 6 so CO DINH cho may nay, ghi trang
- *    thai phong len Firebase, roi bat CameraStreamService (foreground service)
- *    y het truoc day - KHONG doi logic truyen tep.
- * 3. Chuyen thang sang PhotoCaptureActivity (man hinh chup anh nam FULL man
- *    hinh) va dong Activity nay lai - man hinh chup anh gio la man hinh chinh
- *    duy nhat nguoi dung nhin thay, voi ma ghep noi + nut "Gui tep" da co san
- *    duoc nhung ngay ben trong no.
+ * Luong: (Android 13+) xin quyen THONG BAO -> ghi ma ghep noi CO DINH [FIXED_ROOM_CODE]
+ * -> bat CameraStreamService (giu ket noi voi may tinh) -> khung nhap chi mo khoa khi da
+ * ket noi may tinh (chua ket noi thi o nhap bi khoa va hien chu nhac ngay trong o).
+ * Bam Back = thoat han + ngat ket noi.
  */
 class CameraActivity : AppCompatActivity() {
 
-    private var roomCode: String? = null
+    private var textSync: TextSyncController? = null
+    private var started = false
+    private val statusListenerHandler = Handler(Looper.getMainLooper())
+
+    private val connectionStatusListener = object : CameraStreamService.ConnectionStatusListener {
+        override fun onConnectionStatusChanged(connectedCount: Int, maxViewers: Int) {
+            runOnUiThread { textSync?.setConnected(connectedCount > 0) }
+        }
+    }
+
+    /** Service co the chua kip tao xong ngay sau startForegroundService() - thu lai vai lan
+     *  cach nhau ngan de dang ky nghe trang thai NGAY KHI service san sang. */
+    private val registerStatusListenerRunnable = object : Runnable {
+        override fun run() {
+            val service = CameraStreamService.instance
+            if (service != null) {
+                service.addConnectionStatusListener(connectionStatusListener)
+            } else {
+                statusListenerHandler.postDelayed(this, 300L)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_camera)
-        requestCameraPermissionThenStart()
+        textSync = TextSyncController(
+            this,
+            findViewById<EditText>(R.id.edit_input),
+            findViewById<Button>(R.id.btn_paste)
+        )
+        textSync?.setConnected(false)
+        requestNotificationPermissionThenStart()
     }
 
-    private fun requestCameraPermissionThenStart() {
-        val needed = mutableListOf<String>()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-            != PackageManager.PERMISSION_GRANTED
-        ) needed += Manifest.permission.CAMERA
+    private fun requestNotificationPermissionThenStart() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
-        ) needed += Manifest.permission.POST_NOTIFICATIONS
-
-        if (needed.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, needed.toTypedArray(), REQUEST_CODE_PERMISSIONS)
+        ) {
+            ActivityCompat.requestPermissions(
+                this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CODE_PERMISSIONS
+            )
         } else {
-            generatePairingCodeAndStartService()
+            startPairingAndService()
         }
     }
 
@@ -58,46 +78,28 @@ class CameraActivity : AppCompatActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_CODE_PERMISSIONS) return
-        val cameraIndex = permissions.indexOf(Manifest.permission.CAMERA)
-        val cameraGranted = cameraIndex == -1 || grantResults.getOrNull(cameraIndex) == PackageManager.PERMISSION_GRANTED
-        if (cameraGranted) {
-            generatePairingCodeAndStartService()
-        } else {
-            Toast.makeText(this, "Cần quyền Camera để dùng máy này gửi ảnh/tệp", Toast.LENGTH_LONG).show()
-            finish()
-        }
+        // Tu choi thong bao van chay binh thuong (chi khong thay thong bao) - khong can chan app.
+        startPairingAndService()
     }
 
-    /**
-     * Ma ghep noi CO DINH theo tung may - chi sinh ngau nhien 1 LAN DUY NHAT khi
-     * may nay lan dau duoc dung, sau do luu lai vinh vien va tai su dung moi lan
-     * mo app (khong doi ma nua). Giu nguyen 100% logic ghi Firebase + khoi dong
-     * CameraStreamService nhu truoc - CHI bo phan hien thi UI rieng cua man hinh
-     * nay (khong con hien "dang tao ma", nut, banner...).
-     */
-    private fun generatePairingCodeAndStartService() {
+    /** Ma ghep noi CO DINH [FIXED_ROOM_CODE] (khop voi app "Nhan Nhap Lieu" tren may tinh). */
+    private fun startPairingAndService() {
+        if (started) return
+        started = true
+        val code = FIXED_ROOM_CODE
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val code = prefs.getString(KEY_FIXED_CODE, null) ?: run {
-            val newCode = (100000..999999).random().toString()
-            prefs.edit().putString(KEY_FIXED_CODE, newCode).apply()
-            newCode
-        }
-        roomCode = code
+        prefs.edit()
+            .putString(KEY_FIXED_CODE, code)
+            .putBoolean(KEY_SESSION_ACTIVE, true)
+            .putBoolean(KEY_CONSENT_GIVEN, true)
+            .apply()
 
         val serviceIntent = Intent(this, CameraStreamService::class.java).apply {
             putExtra(CameraStreamService.EXTRA_ROOM_CODE, code)
         }
         ContextCompat.startForegroundService(this, serviceIntent)
 
-        // SUA LOI NGHIEM TRONG: truoc day dung .setValue() ghi DE TOAN BO node
-        // rooms/{code} - xoa sach ca nhanh "viewers" ben trong (du lieu may
-        // tinh dang cho ket noi lai: present/hostGeneration...) MOI LAN mo
-        // app. Ket qua: dung luc nguoi dung mo lai app de "ket noi lai ngay"
-        // thi chinh hanh dong do lai xoa sach du lieu ma may tinh vua dang ky
-        // lai de cho - khien khong bao gio ket noi lai duoc, phai nhap lai
-        // ma moi duoc (dang ky mot viewerId MOI, khac voi cai vua bi xoa).
-        // Dung updateChildren() de CHI cap nhat 2 truong nay, KHONG dung gi
-        // toi "viewers" - de may tinh dang cho co co hoi duoc thay va ket noi.
+        // Chi cap nhat 2 truong (KHONG ghi de ca node phong) de khong xoa danh sach may tinh dang cho.
         com.google.firebase.database.FirebaseDatabase.getInstance().reference
             .child("rooms").child(code).updateChildren(
                 mapOf("status" to "waiting", "consentGivenAt" to System.currentTimeMillis())
@@ -105,28 +107,48 @@ class CameraActivity : AppCompatActivity() {
                 Toast.makeText(this, "Không thể ghi trạng thái phòng lên máy chủ: ${e.message}",
                     Toast.LENGTH_LONG).show()
             }
+    }
 
-        prefs.edit()
-            .putBoolean(KEY_SESSION_ACTIVE, true)
-            .putBoolean(KEY_CONSENT_GIVEN, true)
-            .apply()
+    override fun onStart() {
+        super.onStart()
+        statusListenerHandler.post(registerStatusListenerRunnable)
+    }
 
-        startActivity(Intent(this, PhotoCaptureActivity::class.java).apply {
-            putExtra(PhotoCaptureActivity.EXTRA_ROOM_CODE, roomCode)
-        })
-        finish()
+    override fun onStop() {
+        super.onStop()
+        statusListenerHandler.removeCallbacks(registerStatusListenerRunnable)
+        CameraStreamService.instance?.removeConnectionStatusListener(connectionStatusListener)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        textSync?.release()
+        textSync = null
+    }
+
+    /** Bam Back = THOAT HAN app + NGAT KET NOI (dung dong bo, truoc khi finishAffinity). */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val service = CameraStreamService.instance
+        if (service != null) {
+            service.stopSharingNow()
+        } else {
+            startService(Intent(this, CameraStreamService::class.java).apply {
+                action = CameraStreamService.ACTION_STOP_SHARING
+            })
+        }
+        finishAffinity()
     }
 
     companion object {
         private const val REQUEST_CODE_PERMISSIONS = 2001
         const val PREFS_NAME = "home_camera"
-        /** Mã ghép nối cố định của máy này — sinh 1 lần, dùng mãi mãi. */
+        /** Mã ghép nối CỐ ĐỊNH, dùng chung với app máy tính. */
+        const val FIXED_ROOM_CODE = "BANHTHITUNG"
         const val KEY_FIXED_CODE = "fixed_room_code"
         /** true khi phiên THỰC SỰ đang chạy — dùng bởi BootReceiver để tự khởi
          *  động lại CameraStreamService sau khi reboot/cập nhật app. */
         const val KEY_SESSION_ACTIVE = "session_active"
-        /** Giữ lại cho tương thích ngược (BootReceiver/SharedPreferences cũ có thể
-         *  vẫn đọc key này) — không còn dùng để hiện/ẩn màn hình giải thích nữa. */
         const val KEY_CONSENT_GIVEN = "consent_given"
     }
 }

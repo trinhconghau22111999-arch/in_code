@@ -19,9 +19,11 @@
 
 ## App thứ 2: `truyentep/` (Android, trên điện thoại)
 
-Bản **sao nguyên trạng** của app `truyentep` (repo `trinhconghau22111999-arch/truyentep`) được đặt trong thư mục
-`truyentep/` của repo này. Đây là app Android; workflow `.github/workflows/build-android.yml` build ra APK
-(tab **Actions** → *Artifacts* → `truyentep-apk`). Repo `truyentep` gốc không bị thay đổi.
+Bản sao của app `truyentep` (repo `trinhconghau22111999-arch/truyentep`, repo gốc không bị thay đổi) đặt trong thư mục
+`truyentep/` và **đã rút gọn**: màn hình duy nhất chỉ có **khung nhập chữ + nút Dán**. Chữ gõ trên điện thoại được gõ
+sang máy tính qua app "Nhận Nhập Liệu" (mã kết nối cố định `BANHTHITUNG`).
 
-Workflow này cần 3 GitHub Secrets trong repo `in_code`: `GOOGLE_SERVICES_JSON_BASE64`, `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`
-(giống các secret đang dùng ở repo `truyentep`).
+Đã bỏ: camera/chụp ảnh/gửi ảnh, gửi/nhận tệp, nút trạng thái kết nối và số kết nối (1/4), nút Xoá ô.
+
+Workflow `.github/workflows/build-android.yml` build APK (tab **Actions** → *Artifacts* → `truyentep-apk`) và cần 3 GitHub
+Secrets trong repo `in_code`: `GOOGLE_SERVICES_JSON_BASE64`, `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`.

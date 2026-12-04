@@ -88,11 +88,7 @@ class PeerConnectionManager(
     /** Null trên Máy B (không cần render video của mình), non-null trên Máy A. */
     private val remoteSink: VideoSink? = null,
     private val onConnected: () -> Unit = {},
-    private val onDisconnected: () -> Unit = {},
-    /** Goi khi nhan xong 1 tep TU MAY TINH gui sang (chieu nguoc lai voi sendFile() ben duoi) -
-     *  (ten tep, mime type, toan bo noi dung). Chi co y nghia khi [isHost] = true, vi chi may
-     *  dien thoai (ben tao dataChannel) moi la noi nhan tep theo chieu nay. */
-    private val onFileReceived: (name: String, mimeType: String, bytes: ByteArray) -> Unit = { _, _, _ -> }
+    private val onDisconnected: () -> Unit = {}
 ) {
     private var peerConnection: PeerConnection? = null
     private var localVideoTrack: VideoTrack? = null
@@ -106,19 +102,6 @@ class PeerConnectionManager(
     /** Dung de sendFile() cho (Object.wait) toi khi onBufferedAmountChange() bao buffer da
      *  giam xuong duoi muc thap - xem BUFFERED_AMOUNT_*_WATERMARK o tren. */
     private val bufferedAmountLock = Object()
-
-    /** Trang thai 1 phien nhan tep TU MAY TINH gui sang (chieu nguoc, xem onFileReceived) -
-     *  gom cac doan nhi phan vao bo nho toi khi nhan du (file-end), giong het cach chieu gui
-     *  o day cung lam voi tep/anh (xem sendFile() phia duoi). null khi khong co phien nao dang do. */
-    private var incomingFile: IncomingFile? = null
-    private class IncomingFile(
-        val transferId: String,
-        val name: String,
-        val mimeType: String,
-        val totalSize: Int
-    ) {
-        val chunks = java.io.ByteArrayOutputStream(if (totalSize > 0) totalSize else FILE_CHUNK_SIZE)
-    }
 
     // Heartbeat - xem ghi chu o HEARTBEAT_INTERVAL_MS. Chi dung o phia isHost (dien thoai),
     // vi day la ben tao dataChannel.
@@ -367,149 +350,9 @@ class PeerConnectionManager(
         peerConnection?.addIceCandidate(IceCandidate(sdpMid, sdpMLineIndex, candidate))
     }
 
-    /**
-     * Gui 1 tep/anh sang may tinh qua DataChannel, chia thanh tung doan nho.
-     *
-     * CHI cho phep truyen khi CA HAI dang ket noi thanh cong (PeerConnection
-     * o trang thai CONNECTED va DataChannel dang OPEN) - dung yeu cau "chi
-     * cho phep truyen khi ca 2 dang ket noi thanh cong voi nhau". Neu mat
-     * ket noi GIUA CHUNG luc dang gui (kiem tra lai truoc MOI doan), HUY
-     * NGAY - gui thong diep "file-cancel" bao may tinh xoa phan da nhan do,
-     * khong co gang gui tiep/tu noi lai giua chung.
-     *
-     * @param onProgress goi lai sau moi doan da gui (0..100)
-     * @param onResult goi lai 1 lan duy nhat khi xong: true = gui du va thanh
-     *   cong, false = bi huy (mat ket noi giua chung) hoac loi
-     */
-    fun sendFile(
-        fileBytes: ByteArray,
-        fileName: String,
-        mimeType: String,
-        onProgress: (Int) -> Unit = {},
-        onResult: (Boolean) -> Unit = {}
-    ) {
-        val channel = dataChannel
-        val pc = peerConnection
-        if (channel == null || pc == null ||
-            pc.connectionState() != PeerConnection.PeerConnectionState.CONNECTED ||
-            channel.state() != DataChannel.State.OPEN
-        ) {
-            Log.w(TAG, "sendFile: chua ket noi xong (pc=${pc?.connectionState()}, dc=${channel?.state()}) - huy")
-            onResult(false)
-            return
-        }
-
-        val transferId = System.currentTimeMillis().toString() + "_" + (0..9999).random()
-        val totalChunks = if (fileBytes.isEmpty()) 0 else (fileBytes.size + FILE_CHUNK_SIZE - 1) / FILE_CHUNK_SIZE
-
-        val header = org.json.JSONObject().apply {
-            put("type", "file-start")
-            put("transferId", transferId)
-            put("name", fileName)
-            put("mimeType", mimeType)
-            put("size", fileBytes.size)
-            put("totalChunks", totalChunks)
-        }
-        channel.send(DataChannel.Buffer(java.nio.ByteBuffer.wrap(header.toString().toByteArray()), false))
-
-        var offset = 0
-        var chunkIndex = 0
-        while (offset < fileBytes.size) {
-            // Kiem tra lai TRUOC MOI doan - mat ket noi giua chung la huy ngay,
-            // khong co bat ky lan thu lai/noi tiep nao.
-            if (pc.connectionState() != PeerConnection.PeerConnectionState.CONNECTED ||
-                channel.state() != DataChannel.State.OPEN
-            ) {
-                Log.w(TAG, "sendFile: mat ket noi giua chung o doan $chunkIndex/$totalChunks - huy")
-                val cancelMsg = org.json.JSONObject().apply {
-                    put("type", "file-cancel"); put("transferId", transferId)
-                }
-                try {
-                    channel.send(DataChannel.Buffer(java.nio.ByteBuffer.wrap(cancelMsg.toString().toByteArray()), false))
-                } catch (e: Exception) { /* ket noi da chet han, khong gui duoc nua cung khong sao */ }
-                onResult(false)
-                return
-            }
-            // Kiem soat luong: neu kenh dang con qua nhieu du lieu CHUA GUI DI THUC SU (buffer
-            // noi bo cao hon muc cao), TAM DUNG cho toi khi no xuong duoi muc thap roi moi gui
-            // tiep - tranh phinh bo dem gay dung/rot ket noi, giu toc do gui bam sat bang thong
-            // THUC TE (nhanh nhat co the an toan), tuong tu cach mot luong video tu dieu tiet.
-            if (channel.bufferedAmount() > BUFFERED_AMOUNT_HIGH_WATERMARK) {
-                synchronized(bufferedAmountLock) {
-                    while (channel.bufferedAmount() > BUFFERED_AMOUNT_HIGH_WATERMARK &&
-                        pc.connectionState() == PeerConnection.PeerConnectionState.CONNECTED &&
-                        channel.state() == DataChannel.State.OPEN
-                    ) {
-                        bufferedAmountLock.wait(200L)
-                    }
-                }
-                continue
-            }
-            val end = minOf(offset + FILE_CHUNK_SIZE, fileBytes.size)
-            val chunk = fileBytes.copyOfRange(offset, end)
-            channel.send(DataChannel.Buffer(java.nio.ByteBuffer.wrap(chunk), true))
-            offset = end
-            chunkIndex++
-            onProgress((chunkIndex * 100) / totalChunks)
-        }
-
-        val endMsg = org.json.JSONObject().apply {
-            put("type", "file-end"); put("transferId", transferId)
-        }
-        channel.send(DataChannel.Buffer(java.nio.ByteBuffer.wrap(endMsg.toString().toByteArray()), false))
-        onResult(true)
-    }
-
-    /**
-     * Xu ly 1 tin nhan den tu DataChannel - dung CHUNG kenh voi chieu gui
-     * [sendFile] o tren nhung theo CHIEU NGUOC LAI: nhan tep TU MAY TINH
-     * (app Qrtuxa) gui sang dien thoai nay. Cung 1 giao thuc 3 buoc:
-     *   1. Tin nhan JSON {type:"file-start", transferId, name, mimeType, size, totalChunks}
-     *   2. Cac doan nhi phan lien tiep (moi doan toi da FILE_CHUNK_SIZE)
-     *   3. Tin nhan JSON {type:"file-end", transferId} - hoan tat, goi
-     *      [onFileReceived] voi toan bo du lieu da gom.
-     *   Hoac {type:"file-cancel", transferId} bat cu luc nao - may tinh bao huy.
-     *
-     * Tin nhan van ban (JSON) va nhi phan deu di qua CUNG 1 callback nay -
-     * phan biet bang buffer.binary (WebRTC danh dau san moi Buffer la van
-     * ban hay nhi phan, khop voi tham so `binary` truyen vao luc gui o ca 2
-     * dau - xem sendFile() gui `false` cho JSON, `true` cho doan du lieu).
-     */
-    private fun handleIncomingDataChannelMessage(buffer: DataChannel.Buffer) {
-        if (!buffer.binary) {
-            val bytes = ByteArray(buffer.data.remaining())
-            buffer.data.get(bytes)
-            val text = String(bytes, Charsets.UTF_8)
-            val msg = try { org.json.JSONObject(text) } catch (e: Exception) { return }
-            when (msg.optString("type")) {
-                "file-start" -> {
-                    incomingFile = IncomingFile(
-                        transferId = msg.optString("transferId"),
-                        name = msg.optString("name", "tep_" + System.currentTimeMillis()),
-                        mimeType = msg.optString("mimeType", "application/octet-stream"),
-                        totalSize = msg.optInt("size", 0)
-                    )
-                }
-                "file-end" -> {
-                    val f = incomingFile ?: return
-                    if (f.transferId != msg.optString("transferId")) return
-                    incomingFile = null
-                    onFileReceived(f.name, f.mimeType, f.chunks.toByteArray())
-                }
-                "file-cancel" -> {
-                    val f = incomingFile ?: return
-                    if (f.transferId == msg.optString("transferId")) incomingFile = null
-                }
-            }
-        } else {
-            // Doan nhi phan - chi gom vao phien dang do (neu co). Bo qua neu
-            // chua nhan duoc file-start truoc do (du lieu lac, khong ro thuoc
-            // phien nao) - tranh gom nham vao 1 tep khac.
-            val f = incomingFile ?: return
-            val bytes = ByteArray(buffer.data.remaining())
-            buffer.data.get(bytes)
-            f.chunks.write(bytes)
-        }
+    /** App KHONG con nhan/gui tep: moi tin nhan den tu may tinh deu bi bo qua. */
+    private fun handleIncomingDataChannelMessage(@Suppress("UNUSED_PARAMETER") buffer: DataChannel.Buffer) {
+        // bo qua
     }
 
     /** Gui 1 tin nhan JSON (chuoi) qua DataChannel - dung cho tinh nang nhap chu tu dien

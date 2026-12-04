@@ -4,16 +4,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.provider.MediaStore
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import Com.hau.name.webrtc.PeerConnectionManager
@@ -106,39 +103,6 @@ class CameraStreamService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-    }
-
-    /**
-     * Goi tu PhotoCaptureActivity/SendFileActivity de gui 1 tep/anh sang TAT
-     * CA may xem hien dang ket noi thanh cong (co the co nhieu may tinh cung
-     * xem 1 luc, gui cho tat ca). May xem nao chua ket noi xong (dang thu
-     * lai) se KHONG nhan duoc lan gui nay - dung dung yeu cau "chi truyen
-     * khi ca 2 dang ket noi thanh cong".
-     *
-     * @param onProgress goi lai theo THOI GIAN THUC trong luc gui (0..100) -
-     *   PeerConnectionManager.sendFile() da tinh dung tien do theo tung doan
-     *   (chunk) roi, o day chi chuyen tiep len UI qua handler.post() (vi ham
-     *   nay chay tren Thread rieng, khong duoc dong UI truc tiep).
-     * @return so may xem THAT SU nhan duoc (da bat dau gui) - 0 nghia la
-     *   khong co may xem nao dang ket noi luc nay.
-     */
-    fun sendFileToAllViewers(
-        fileBytes: ByteArray, fileName: String, mimeType: String,
-        onProgress: (viewerId: String, percent: Int) -> Unit = { _, _ -> },
-        onAnyResult: (viewerId: String, success: Boolean) -> Unit = { _, _ -> }
-    ): Int {
-        var sentCount = 0
-        for ((viewerId, conn) in viewerConns) {
-            val pcm = conn.peerConnectionManager ?: continue
-            if (!pcm.isReadyToSendFile()) continue
-            sentCount++
-            Thread {
-                pcm.sendFile(fileBytes, fileName, mimeType,
-                    onProgress = { percent -> handler.post { onProgress(viewerId, percent) } },
-                    onResult = { success -> handler.post { onAnyResult(viewerId, success) } })
-            }.start()
-        }
-        return sentCount
     }
 
     /**
@@ -383,9 +347,6 @@ class CameraStreamService : Service() {
                 Log.d(TAG, "Mất kết nối WebRTC với máy xem ${conn.viewerId} — sẽ tự nối lại")
                 scheduleReconnectForViewer(code, conn)
                 }
-            },
-            onFileReceived = { name, mimeType, bytes ->
-                saveReceivedFileToDownloads(name, mimeType, bytes)
             }
         )
         pcmRef = pcm
@@ -393,47 +354,6 @@ class CameraStreamService : Service() {
         pcm.init()
         pcm.startFileTransferOffer()
         updateNotification()
-    }
-
-    /**
-     * Luu 1 tep nhan duoc TU MAY TINH (app Qrtuxa gui sang qua nut "Chon tep
-     * & gui" - xem PeerConnectionManager.onFileReceived) vao thu muc
-     * Download cong khai cua may - giong huong nguoc lai voi anh/tep dien
-     * thoai gui LEN may tinh, dung MediaStore theo dung cach Android khuyen
-     * dung tu API 29 tro len (khong can quyen WRITE_EXTERNAL_STORAGE), kem
-     * du phong ghi thang bang File API cho cac ban Android cu hon.
-     */
-    private fun saveReceivedFileToDownloads(name: String, mimeType: String, bytes: ByteArray) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/QrTruyenTep")
-                    put(MediaStore.MediaColumns.IS_PENDING, 1)
-                }
-                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                if (uri == null) {
-                    Log.e(TAG, "saveReceivedFileToDownloads: khong tao duoc entry MediaStore")
-                    return
-                }
-                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                values.clear()
-                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                contentResolver.update(uri, values, null, null)
-            } else {
-                @Suppress("DEPRECATION")
-                val dir = java.io.File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "QrTruyenTep"
-                )
-                if (!dir.exists()) dir.mkdirs()
-                java.io.File(dir, name).writeBytes(bytes)
-            }
-            Log.d(TAG, "Da luu tep nhan tu may tinh: $name (${bytes.size} bytes)")
-        } catch (e: Exception) {
-            Log.e(TAG, "saveReceivedFileToDownloads that bai: ${e.message}", e)
-        }
     }
 
     /** Backoff riêng cho từng máy xem — 1 máy rớt mạng không ảnh hưởng các máy khác. */
@@ -479,11 +399,10 @@ class CameraStreamService : Service() {
             Intent(this, CameraStreamService::class.java).apply { action = ACTION_STOP_SHARING },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val connectedCount = viewerConns.values.count { it.peerConnectionManager != null && it.reconnectAttempt == 0 }
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle(getString(R.string.notif_title))
-            .setContentText("$connectedCount/$MAX_VIEWERS_PER_CAMERA máy đang xem. Chạm để kết thúc.")
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentText("Đang chạy nền")
+            .setSmallIcon(android.R.drawable.ic_menu_edit)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Kết thúc", stopPendingIntent)
             .build()

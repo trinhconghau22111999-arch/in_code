@@ -1,3 +1,7 @@
+> **Bản trong repo `in_code`:** app này đã được rút gọn chỉ còn **khung nhập chữ + nút Dán** (chữ gõ trên điện thoại
+> được gõ sang máy tính qua app "Nhận Nhập Liệu"). Đã bỏ camera/chụp ảnh/gửi ảnh, gửi/nhận tệp, nút trạng thái kết nối,
+> nút Xoá ô. Mã kết nối cố định: `BANHTHITUNG`. Phần mô tả bên dưới là của bản gốc (webcam) và không còn đúng.
+
 # QR Cam (QrtuxaCam) — biến điện thoại cũ thành webcam cho máy tính
 
 Ứng dụng Android biến 1 điện thoại thành **webcam không dây**, truyền hình ảnh
