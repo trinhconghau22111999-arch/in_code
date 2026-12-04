@@ -6,9 +6,8 @@
 // SendInput của Windows (user32.dll) rồi đọc lệnh từng dòng qua stdin. Dùng 1 tiến trình
 // chạy sẵn nên mỗi lần gõ gần như tức thì (không phải khởi động lại PowerShell mỗi lần),
 // và không cần thư viện native nào phải biên dịch kèm app.
-//   - Chữ được gửi dạng mã Unicode (KEYEVENTF_UNICODE) nên gõ được tiếng Việt có dấu,
-//     emoji... bất kể bộ gõ/bàn phím đang chọn trên máy tính.
-//   - Xoá lùi dùng phím Backspace thật; Enter/Tab dùng phím thật.
+//   - Chữ được gửi dạng mã Unicode (KEYEVENTF_UNICODE). Tiếng Việt được BỎ DẤU trước khi gõ.
+//   - KHÔNG còn xoá lùi (Backspace). Enter/Tab dùng phím thật.
 // Lệnh gửi sang PowerShell toàn ký tự ASCII (số + chữ cái) nên không lo lệch mã hoá.
 const { spawn } = require('child_process');
 
@@ -57,7 +56,6 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
   try {
     $p = $line.Split(' ', 2)
     switch ($p[0]) {
-      'B' { [KB]::Vk(8, [int]$p[1]) }
       'K' { [KB]::Vk([uint16]$p[1], 1) }
       'U' { [KB]::Units([uint16[]]($p[1].Split(','))) }
     }
@@ -65,16 +63,19 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
 }
 `;
 
-const MAX_DEL = 10000;
 const MAX_INS_UNITS = 20000;
 
+// Bỏ dấu tiếng Việt: ế -> e, ợ -> o, đ -> d ...
+function stripVietnamese(str) {
+  return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd').replace(/Đ/g, 'D');
+}
+
 // Biến chuỗi thành danh sách lệnh: chữ thường -> U <mã UTF-16>, xuống dòng -> phím Enter,
-// tab -> phím Tab, xoá lùi -> B <số lần>.
+// tab -> phím Tab. Không xoá lùi, không dấu.
 function buildCommands(del, ins) {
   const cmds = [];
-  del = Math.max(0, Math.min(Number(del) | 0, MAX_DEL));
-  if (del > 0) cmds.push('B ' + del);
-  ins = typeof ins === 'string' ? ins.slice(0, MAX_INS_UNITS) : '';
+  ins = typeof ins === 'string' ? stripVietnamese(ins).slice(0, MAX_INS_UNITS) : '';
   const parts = ins.split(/(\r\n|\n|\r|\t)/);
   for (const part of parts) {
     if (!part) continue;
@@ -148,7 +149,7 @@ class Typer {
     try { this.proc.stdin.write(cmd + '\n', 'ascii'); } catch (e) {}
   }
 
-  // Gõ: xoá `del` ký tự trước con trỏ rồi gõ `ins`. Gọi liên tiếp -> chạy đúng thứ tự.
+  // Gõ `ins` (tham số `del` bị bỏ qua - không còn xoá lùi). Gọi liên tiếp -> chạy đúng thứ tự.
   edit(del, ins) {
     if (!this.supported) return false;
     const cmds = buildCommands(del, ins);

@@ -1,7 +1,7 @@
 {
   "name": "nhan-nhap-lieu",
   "version": "1.0.0",
-  "description": "Nhan du lieu nhap tu dien thoai (go chu / quet QR) va go vao vi tri con tro cua BAT KY ung dung nao tren may tinh Windows",
+  "description": "Nhan du lieu nhap tu dien thoai (go chu) va go vao vi tri con tro cua BAT KY ung dung nao tren may tinh Windows",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

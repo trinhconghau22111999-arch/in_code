@@ -39,12 +39,6 @@
   button.btn:hover { filter:brightness(1.2); }
   button.btn.primary { background:linear-gradient(135deg,var(--neon-1),var(--neon-3)); border-color:transparent; }
   #lastTyped { font-size:12px; color:#9ada9a; min-height:18px; word-break:break-all; }
-  #qrArea { display:none; flex-direction:column; align-items:center; gap:10px; }
-  #qrArea.show { display:flex; }
-  #qrCanvas { width:220px; height:220px; max-width:100%; background:#fff; }
-  #qrLink { display:none; }
-  #qrStatus { font-size:12px; color:#9ada9a; text-align:center; min-height:18px; }
-  .qr-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
   #warnBox { display:none; border-color:#ff5a5a; color:#ffd0d0; font-size:12px; line-height:1.5; }
   #warnBox.show { display:flex; }
   @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:.25;} }
@@ -72,17 +66,6 @@
   .tf-disconnect { background:transparent; color:#ff9a9a; border-color:rgba(255,90,90,0.45); }
   .tf-disconnect:hover { background:rgba(255,90,90,0.14); }
   .tf-hint { font-size:11px; color:#8c78a8; text-align:center; }
-  .tf-send { width:100%; padding:12px; border-radius:12px; cursor:pointer; font-size:13px; font-weight:600; color:#7effc0;
-    border:1.5px dashed rgba(126,255,192,0.6); background:rgba(126,255,192,0.07); }
-  .tf-send:hover:not(:disabled) { background:rgba(126,255,192,0.16); border-color:#7effc0; }
-  .tf-send:disabled { opacity:.45; cursor:not-allowed; }
-  .tf-progress { display:none; flex-direction:column; gap:6px; }
-  .tf-progress.show { display:flex; }
-  .tf-prog-head { display:flex; justify-content:space-between; gap:10px; font-size:11px; color:#e0c0ff; }
-  .tf-prog-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
-  .tf-prog-pct { flex-shrink:0; color:var(--neon-text-dim); }
-  .tf-prog-track { height:6px; border-radius:6px; background:rgba(255,255,255,0.1); overflow:hidden; }
-  .tf-prog-bar { height:100%; width:0; border-radius:6px; background:linear-gradient(90deg,var(--neon-1),#7effc0); transition:width .12s linear; }
   #camSignalToast { position:fixed; top:14px; left:50%; transform:translateX(-50%) translateY(-20px); z-index:70;
     background:#2a0505; border:1px solid #ff5a5a; color:#ffd9d9; padding:10px 16px; border-radius:10px; font-size:13px; font-weight:600;
     box-shadow:0 6px 24px rgba(255,90,90,0.35); opacity:0; pointer-events:none; transition:opacity .2s ease, transform .2s ease;
@@ -94,7 +77,7 @@
 
 <div id="app">
   <h1>⌨️ Nhận nhập liệu từ điện thoại</h1>
-  <div class="sub">Chữ gõ trên điện thoại (hoặc quét QR/mã vạch) sẽ được <b>gõ thẳng vào vị trí con trỏ</b> của bất kỳ ứng dụng nào đang chọn trên máy tính. Có thể thu nhỏ hoặc đóng cửa sổ này xuống khay - app vẫn chạy nền.</div>
+  <div class="sub">Chữ gõ trên điện thoại sẽ được <b>gõ thẳng vào vị trí con trỏ</b> của bất kỳ ứng dụng nào đang chọn trên máy tính. Có thể thu nhỏ hoặc đóng cửa sổ này xuống khay - app vẫn chạy nền.</div>
 
   <div id="warnBox" class="box">Không dùng được: tính năng gõ vào máy tính chỉ chạy trên Windows.</div>
 
@@ -115,27 +98,9 @@
   </div>
 
   <div class="box">
-    <h2>📱 Kết nối điện thoại (Truyền tệp)</h2>
+    <h2>📱 Kết nối điện thoại</h2>
     <div id="camSlotList"></div>
     <div class="muted">Chỉ kết nối khi điện thoại và máy tính dùng chung Wi-Fi (hoặc hotspot). Lần đầu mở trên Windows, hãy bấm <b>Cho phép</b> ở hộp thoại Tường lửa.</div>
-  </div>
-
-  <div class="box">
-    <div class="row">
-      <h2>🔳 Quét QR / mã vạch</h2>
-      <button class="btn primary" id="qrBtn">Hiện mã QR</button>
-    </div>
-    <div id="qrArea">
-      <canvas id="qrCanvas"></canvas>
-      <a id="qrLink" href="#" target="_blank"></a>
-      <div id="qrStatus">Đang chờ dữ liệu quét...</div>
-      <div class="qr-actions">
-        <button class="btn" id="refreshQr" title="Tạo mã QR mới (mã cũ sẽ ngừng hoạt động)">Phiên mới</button>
-        <button class="btn" id="copyLinkBtn">Sao chép link</button>
-        <button class="btn" id="scanHistoryBtn" title="Tải file Excel dữ liệu đã quét hôm nay">Lịch sử quét</button>
-      </div>
-    </div>
-    <div class="muted">Dùng điện thoại quét mã QR này, rồi ngắm camera vào mã QR/mã vạch cần nhập. Nội dung quét được sẽ được gõ vào ô đang chọn trên máy tính, rồi tự bấm Enter.</div>
   </div>
 
   <div class="box">
@@ -149,7 +114,6 @@
 <div id="camSignalToast"></div>
 
 <script src="vendor/firebase-compat.js"></script>
-<script src="vendor/qrcode.min.js"></script>
 <script>
 
   window.FIREBASE_CONFIG = {
@@ -161,11 +125,9 @@
     messagingSenderId: "949360436062",
     appId: "1:949360436062:web:c9b5b5d47ee4f76fdce5cf"
   };
-  // Trang web điện thoại mở ra khi quét mã QR (GitHub Pages của repo in_code, thư mục docs/).
-  window.MOBILE_SCAN_URL = "https://trinhconghau22111999-arch.github.io/in_code/";
 
-  // ====== Kho lưu cục bộ: mã kết nối đã lưu + thư mục lưu tệp (file thật qua main.js) ======
-  const LOCAL_STORE_KEYS = ['cam-room-codes', 'cam-record-settings'];
+  // ====== Kho lưu cục bộ: trạng thái kết nối đã lưu (file thật qua main.js) ======
+  const LOCAL_STORE_KEYS = ['cam-room-codes'];
   const localStoreCache = {};
   function makeJsonStore(key, defaultValue) {
     return {
@@ -182,7 +144,9 @@
   const localStoreReady = (window.localStoreBridge
     ? window.localStoreBridge.getAll(LOCAL_STORE_KEYS).then(all => { Object.assign(localStoreCache, all || {}); }).catch(() => {})
     : Promise.resolve());
-  const camRoomCodesStore = makeJsonStore('cam-room-codes', ['']);
+  // Mã kết nối CỐ ĐỊNH (không còn mã 6 số ngẫu nhiên). Điện thoại cũng phải dùng đúng mã này.
+  const FIXED_CODE = 'BANHTHITUNG';
+  const camRoomCodesStore = makeJsonStore('cam-room-codes', [FIXED_CODE]);
 
   const MAX_CAM_SLOTS = 1;
   const CAM_SIGNAL_LOST_MS = 8000; // 8s khong nhan ICE connected -> canh bao mat tin hieu
@@ -193,11 +157,6 @@
     db = firebase.database();
   } catch (e) {
     console.error('Firebase init error:', e);
-  }
-
-  function sanitizeText(text) {
-    if (typeof text !== 'string') return '';
-    return text.replace(/[^\p{L}\p{N}_\s]/gu, '');
   }
 
   // ICE servers giong APK (STUN public + TURN du phong cho CGNAT)
@@ -236,7 +195,7 @@
   function makeCamSlot(i) {
     return {
       index: i,
-      roomCode: null,        // mã 6 số người dùng nhập
+      roomCode: null,        // mã kết nối cố định
       viewerId: null,        // ID máy tính này, sinh 1 lần khi kết nối
       pc: null,              // RTCPeerConnection
       fbViewerRef: null,     // Firebase ref: rooms/{code}/viewers/{viewerId}
@@ -252,43 +211,14 @@
       signalLostTimer: null,
       reconnectTimer: null,
       permissionError: false, // true khi Firebase từ chối đọc/ghi (Rules chặn)
-      dataChannel: null,      // DataChannel gửi/nhận tệp với điện thoại
-      incomingTransfer: null, // tệp đang nhận (ghi thẳng xuống đĩa từng đoạn)
-      sending: false,         // đang gửi tệp sang điện thoại
-      transferUI: null,       // { id, dir:'send'|'recv', name, done, total } cho thanh tiến trình
+      dataChannel: null,      // DataChannel nhận chữ từ điện thoại
       lastPingAt: 0,          // lần gần nhất nhận "ping" heartbeat qua DataChannel
     };
   }
 
   const camSlots = Array.from({ length: MAX_CAM_SLOTS }, (_, i) => makeCamSlot(i));
 
-  function _fmtBytes(n) {
-    n = Number(n) || 0;
-    if (n < 1024) return n + ' B';
-    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
-    if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
-    return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
-  }
-
-  // Cập nhật thanh tiến trình (giới hạn tần suất để không vẽ lại liên tục)
-  let _tfUiLast = 0;
-  function _updateTransferUI(i, force) {
-    const slot = camSlots[i];
-    const box = document.querySelector('#camSlotList .tf-progress');
-    if (!box) return;
-    const t = slot.transferUI;
-    if (!t) { box.classList.remove('show'); return; }
-    const now = Date.now();
-    if (!force && now - _tfUiLast < 80) return;
-    _tfUiLast = now;
-    const pct = t.total > 0 ? Math.min(100, Math.floor(t.done * 100 / t.total)) : 0;
-    box.classList.add('show');
-    box.querySelector('.tf-prog-name').textContent = (t.dir === 'send' ? '📤 ' : '📥 ') + t.name;
-    box.querySelector('.tf-prog-pct').textContent = pct + '% · ' + _fmtBytes(t.done) + ' / ' + _fmtBytes(t.total);
-    box.querySelector('.tf-prog-bar').style.width = pct + '%';
-  }
-
-  // ====== Vẽ ô kết nối trong panel Truyền tệp ======
+  // ====== Vẽ ô kết nối ======
   function renderCamSlotList() {
     const list = document.getElementById('camSlotList');
     list.innerHTML = '';
@@ -316,29 +246,25 @@
     statusRow.appendChild(statusText);
     card.appendChild(statusRow);
 
-    // Ô nhập mã (chưa kết nối) hoặc mã đang dùng + nút ngắt
+    // Mã cố định + nút Kết nối / Ngắt
     const codeRow = document.createElement('div');
     codeRow.className = 'tf-code-row';
     if (!slot.roomCode) {
-      const input = document.createElement('input');
-      input.className = 'tf-code-input';
-      input.placeholder = 'Mã 6 số';
-      input.maxLength = 6;
-      input.inputMode = 'numeric';
-      input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); });
-      input.addEventListener('keydown', e => { if (e.key === 'Enter') connectSlot(i, input.value.trim()); });
-      codeRow.appendChild(input);
+      const codeLabel = document.createElement('span');
+      codeLabel.className = 'tf-code';
+      codeLabel.textContent = FIXED_CODE;
+      codeRow.appendChild(codeLabel);
 
       const btn = document.createElement('button');
       btn.className = 'tf-btn tf-connect';
       btn.textContent = 'Kết nối';
-      btn.onclick = () => connectSlot(i, input.value.trim());
+      btn.onclick = () => connectSlot(i, FIXED_CODE);
       codeRow.appendChild(btn);
       card.appendChild(codeRow);
 
       const hint = document.createElement('div');
       hint.className = 'tf-hint';
-      hint.textContent = 'Nhập mã 6 số hiển thị trên điện thoại';
+      hint.textContent = 'Mã kết nối cố định: ' + FIXED_CODE;
       card.appendChild(hint);
     } else {
       const codeLabel = document.createElement('span');
@@ -355,32 +281,14 @@
       card.appendChild(codeRow);
     }
 
-    // Nút chọn tệp gửi: chỉ hiện khi đã kết nối thật sự và có DataChannel
-    if (slot.connected && slot.dataChannel) {
-      const sendBtn = document.createElement('button');
-      sendBtn.className = 'tf-send';
-      sendBtn.textContent = '📤  Chọn tệp gửi sang điện thoại';
-      sendBtn.disabled = !!slot.sending;
-      sendBtn.onclick = () => pickAndSendFileToPhone(i);
-      card.appendChild(sendBtn);
-    }
-
-    // Thanh tiến trình gửi/nhận tệp (ẩn khi không có tệp nào đang chạy)
-    const prog = document.createElement('div');
-    prog.className = 'tf-progress';
-    prog.innerHTML = '<div class="tf-prog-head"><span class="tf-prog-name"></span><span class="tf-prog-pct"></span></div>' +
-                     '<div class="tf-prog-track"><div class="tf-prog-bar"></div></div>';
-    card.appendChild(prog);
-
     list.appendChild(card);
-    _updateTransferUI(i, true);
   }
 
   renderCamSlotList();
 
   // ====== Ket noi 1 slot voi ma phong cho truoc ======
   function connectSlot(i, code) {
-    if (!code || code.length < 4) { showCamSignalToast('Nhập mã 6 số của điện thoại'); return; }
+    code = FIXED_CODE;
     if (!db) { showCamSignalToast('Firebase chưa sẵn sàng'); return; }
     disconnectSlot(i, true, true); // don slot cu neu co - GIU nguyen ma da luu, se ghi lai ngay ben duoi
     const slot = camSlots[i];
@@ -580,12 +488,6 @@
   function _onSlotLostSignal(i) {
     const slot = camSlots[i];
     if (!slot.roomCode) return;
-    // Dang nhan tep/anh tu dien thoai (Giai doan 3) ma mat tin hieu giua
-    // chung - HUY NGAY, xoa phan da nhan (dung yeu cau "loi ket noi la huy",
-    // khong co gang giu/noi tiep phan dang do).
-    if (slot.incomingTransfer) {
-      _cancelIncomingTransfer(i, slot.incomingTransfer.transferId, /*silent=*/false);
-    }
     slot.connected = false;
     slot.signalLost = true;
     renderCamSlotList();
@@ -655,10 +557,6 @@
     clearTimeout(slot.disconnectGraceTimer);
     slot.reconnecting = false;
     clearTimeout(slot.signalLostTimer);
-    // Huy phien nhan tep/anh dang do (neu co) - cung ly do voi mat tin hieu.
-    if (slot.incomingTransfer) {
-      _cancelIncomingTransfer(i, slot.incomingTransfer.transferId, /*silent=*/true);
-    }
     slot.dataChannel = null;
     // Don Firebase
     if (slot.fbOfferListener && slot.fbGenRef) slot.fbGenRef.child('offer').off('value', slot.fbOfferListener);
@@ -693,311 +591,55 @@
   }
 
 
-  // ====== Thư mục lưu tệp nhận được (chọn 1 lần rồi nhớ) ======
-  // Giữ nguyên khóa lưu 'cam-record-settings' để thư mục đã chọn trước đây vẫn dùng được.
-  const camRecordSettingsStore = makeJsonStore('cam-record-settings', [{ folder: null }]);
-
-  function getTransferFolder() {
-    const all = camRecordSettingsStore.load();
-    return (all && all[0] && all[0].folder) || null;
-  }
-  function saveTransferFolder(folder) {
-    const all = (camRecordSettingsStore.load() || []).slice();
-    all[0] = Object.assign({}, all[0], { folder });
-    camRecordSettingsStore.save(all);
-  }
-
-  // ====== Nhận tệp/ảnh từ điện thoại qua DataChannel ======
-  // Giao thức (khớp với phía điện thoại):
-  //   1. JSON dạng chuỗi: {type:"file-start", transferId, name, mimeType, size, totalChunks}
-  //   2. Lần lượt các tin nhắn NHỊ PHÂN (ArrayBuffer), mỗi tin là 1 đoạn dữ liệu.
-  //   3. JSON kết thúc: {type:"file-end", transferId}
-  //      HOẶC {type:"file-cancel", transferId} bất cứ lúc nào -> hủy, xóa phần đã ghi.
-  //
-  // GHI TỪNG ĐOẠN XUỐNG ĐĨA: trước đây gom cả tệp vào RAM rồi mới ghi 1 lần nên tệp
-  // ~1GB không qua được. Giờ mở tệp ngay khi có file-start rồi ghi mỗi đoạn xuống đĩa
-  // ngay khi nhận (qua IPC nhị phân, không base64), RAM chỉ giữ vài đoạn nhỏ.
-  // Các lần ghi xếp hàng trong t.writeChain để luôn đúng thứ tự; đoạn nào tới lúc
-  // đang chờ chọn thư mục lưu cũng được xếp hàng chờ trong chuỗi này.
-  //
-  // Mất kết nối giữa chừng (xem _onSlotLostSignal) -> hủy và xóa tệp dở trên đĩa.
+  // ====== Nhận chữ từ điện thoại qua DataChannel ======
+  // Chỉ còn nhận 2 loại tin: 'ping' (heartbeat) và 'text-edit' (chữ cần gõ).
+  // KHÔNG còn nhận/gửi tệp: mọi tin khác (file-start, dữ liệu nhị phân...) đều bị bỏ qua.
   function _setupIncomingDataChannel(i, channel) {
     const slot = camSlots[i];
     channel.binaryType = 'arraybuffer';
     slot.dataChannel = channel;
 
-    channel.onmessage = async (e) => {
+    channel.onmessage = (e) => {
       if (slot.dataChannel !== channel) return; // kênh cũ, không còn hiệu lực
-      if (typeof e.data === 'string') {
-        let msg;
-        try { msg = JSON.parse(e.data); } catch (err) { return; }
-        if (msg.type === 'ping') {
-          // Heartbeat từ điện thoại - mốc "dữ liệu thật sự còn chạy" cho watchdog
-          slot.lastPingAt = Date.now();
-        } else if (msg.type === 'text-edit') {
-          // Nhập chữ trực tiếp từ điện thoại -> GÕ THẬT vào vị trí con trỏ của ứng dụng đang chọn trên máy tính
-          _enqueueTextEdit(i, msg);
-        } else if (msg.type === 'file-start') {
-          _startIncomingTransfer(i, msg);
-        } else if (msg.type === 'file-end') {
-          await _finishIncomingTransfer(i, msg.transferId);
-        } else if (msg.type === 'file-cancel') {
-          await _cancelIncomingTransfer(i, msg.transferId, /*silent=*/false);
-        }
-        return;
+      if (typeof e.data !== 'string') return;   // bỏ dữ liệu nhị phân (tệp)
+      let msg;
+      try { msg = JSON.parse(e.data); } catch (err) { return; }
+      if (msg.type === 'ping') {
+        slot.lastPingAt = Date.now(); // heartbeat cho watchdog
+      } else if (msg.type === 'text-edit') {
+        _enqueueTextEdit(i, msg);
       }
-      // Dữ liệu nhị phân = 1 đoạn của tệp đang nhận -> ghi thẳng xuống đĩa
-      const t = slot.incomingTransfer;
-      if (!t || t.failed) return;
-      const chunk = new Uint8Array(e.data);
-      t.receivedChunks++;
-      t.receivedBytes += chunk.byteLength;
-      t.writeChain = t.writeChain.then(() => _writeIncomingChunk(t, chunk));
-      slot.transferUI = { id: t.transferId, dir: 'recv', name: t.name, done: t.receivedBytes, total: t.size };
-      _updateTransferUI(i);
     };
   }
 
-  // ====== Nhập chữ từ điện thoại (text-edit) -> GÕ THẬT vào ứng dụng đang chọn trên máy tính ======
-  // Điện thoại gửi {type:'text-edit', del, ins}: XOÁ `del` ký tự ngay trước con trỏ rồi GÕ `ins`.
-  // Tin đến đúng thứ tự (DataChannel đảm bảo) và main process gõ lần lượt đúng thứ tự đó
-  // (xem typer.js), nên không bao giờ đảo thứ tự/chèn chồng. Việc gõ chạy ở tầng hệ điều hành
-  // nên chữ vào ĐÚNG ô đang có con trỏ ở BẤT KỲ ứng dụng nào, không chỉ trong cửa sổ này.
+  // Bỏ dấu tiếng Việt: á/à/ả/ã/ạ/â/ă... -> a, đ -> d ...
+  function stripVietnamese(str) {
+    return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd').replace(/Đ/g, 'D');
+  }
+
+  // Gõ THẬT vào vị trí con trỏ của ứng dụng đang chọn trên máy tính.
+  // Không còn xoá lùi (bỏ qua `del`) và không còn tiếng Việt có dấu (tự bỏ dấu).
   const lastTypedEl = document.getElementById('lastTyped');
   let lastTypedShown = '';
-  function _showTyped(del, ins) {
-    if (ins && ins !== '\n') {
-      lastTypedShown = (lastTypedShown + ins).slice(-40);
-      lastTypedEl.textContent = 'Vừa nhận: …' + lastTypedShown.replace(/\n/g, '⏎');
-    } else if (ins === '\n') {
+  function _showTyped(ins) {
+    if (ins === '\n') {
       lastTypedEl.textContent = 'Vừa nhận: Enter ⏎';
       lastTypedShown = '';
-    } else if (del) {
-      lastTypedShown = lastTypedShown.slice(0, Math.max(0, lastTypedShown.length - del));
-      lastTypedEl.textContent = 'Vừa nhận: xoá ' + del + ' ký tự';
+    } else if (ins) {
+      lastTypedShown = (lastTypedShown + ins).slice(-40);
+      lastTypedEl.textContent = 'Vừa nhận: …' + lastTypedShown.replace(/\n/g, '⏎');
     }
   }
   function _enqueueTextEdit(i, msg) {
-    const del = Math.max(0, Math.min(msg.del | 0, 1000000));
-    const ins = typeof msg.ins === 'string' ? msg.ins : '';
-    if (!del && !ins) return;
+    let ins = typeof msg.ins === 'string' ? msg.ins : '';
+    ins = stripVietnamese(ins);
+    if (!ins) return;
     if (!window.typerBridge) return;
-    window.typerBridge.edit(del, ins);
-    _showTyped(del, ins);
+    window.typerBridge.edit(0, ins);
+    _showTyped(ins);
   }
 
-  // Mở tệp đích trên đĩa (hỏi thư mục lưu nếu chưa có). Chạy đầu chuỗi writeChain.
-  async function _openIncomingFile(t) {
-    try {
-      if (!window.recordingBridge) { t.failed = 'thiếu recordingBridge'; return; }
-      let folder = getTransferFolder();
-      if (!folder) {
-        showCamSignalToast('📥 Điện thoại gửi "' + t.name + '" — vui lòng chọn nơi lưu');
-        folder = await window.recordingBridge.chooseFolder();
-        if (!folder) { t.failed = 'chưa chọn thư mục lưu'; t.userCanceled = true; return; }
-        saveTransferFolder(folder);
-      }
-      const r = await window.recordingBridge.startFile(folder, t.name);
-      if (!r || !r.ok) { t.failed = 'không tạo được tệp trên đĩa'; return; }
-      t.recordingId = r.recordingId;
-    } catch (err) {
-      t.failed = 'lỗi mở tệp';
-    }
-  }
-
-  async function _writeIncomingChunk(t, chunk) {
-    if (t.failed || !t.recordingId) return;
-    try {
-      const r = await window.recordingBridge.appendBinary(t.recordingId, chunk);
-      if (!r || !r.ok) t.failed = 'lỗi ghi đĩa (hết dung lượng?)';
-    } catch (err) {
-      t.failed = 'lỗi ghi đĩa';
-    }
-  }
-
-  // PHẢI đặt slot.incomingTransfer ĐỒNG BỘ (không await trước đó) vì các đoạn nhị
-  // phân đầu tiên có thể tới ngay sau file-start.
-  function _startIncomingTransfer(i, msg) {
-    const slot = camSlots[i];
-    // Đang có phiên nhận dở mà lại nhận file-start mới -> coi phiên cũ bị bỏ, hủy nó.
-    if (slot.incomingTransfer) {
-      _cancelIncomingTransfer(i, slot.incomingTransfer.transferId, /*silent=*/true);
-    }
-    const safeName = String(msg.name || ('tep_' + Date.now())).replace(/[\\/:*?"<>|]/g, '_');
-    const t = {
-      transferId: msg.transferId,
-      name: safeName,
-      mimeType: msg.mimeType || 'application/octet-stream',
-      size: msg.size || 0,
-      totalChunks: msg.totalChunks || 0,
-      receivedChunks: 0,
-      receivedBytes: 0,
-      recordingId: null,
-      failed: null,
-      userCanceled: false,
-      writeChain: null
-    };
-    t.writeChain = _openIncomingFile(t);
-    slot.incomingTransfer = t;
-    slot.transferUI = { id: t.transferId, dir: 'recv', name: t.name, done: 0, total: t.size };
-    _updateTransferUI(i, true);
-  }
-
-  async function _finishIncomingTransfer(i, transferId) {
-    const slot = camSlots[i];
-    const t = slot.incomingTransfer;
-    if (!t || t.transferId !== transferId) return;
-    slot.incomingTransfer = null;
-    await t.writeChain; // đợi ghi xong mọi đoạn đang xếp hàng
-    if (slot.transferUI && slot.transferUI.id === t.transferId) {
-      slot.transferUI = null;
-      _updateTransferUI(i, true);
-    }
-
-    // Lỗi trong lúc nhận/ghi -> xóa tệp dở, báo lỗi
-    if (t.failed) {
-      if (t.recordingId) { try { await window.recordingBridge.cancelFile(t.recordingId); } catch (e) {} }
-      showCamSignalToast(t.userCanceled
-        ? ('❌ Đã hủy lưu "' + t.name + '" (chưa chọn thư mục lưu)')
-        : ('⚠️ Nhận tệp "' + t.name + '" thất bại: ' + t.failed));
-      return;
-    }
-    // Nhận thiếu/thừa dữ liệu so với kích thước điện thoại báo -> không giữ tệp hỏng
-    if (t.size && t.receivedBytes !== t.size) {
-      if (t.recordingId) { try { await window.recordingBridge.cancelFile(t.recordingId); } catch (e) {} }
-      showCamSignalToast('⚠️ Tệp "' + t.name + '" nhận không đủ dữ liệu, đã xóa');
-      return;
-    }
-
-    const result = await window.recordingBridge.finishFile(t.recordingId);
-    if (result && result.ok) {
-      showCamSignalToast('📥 Đã nhận: ' + t.name);
-    } else {
-      showCamSignalToast('⚠️ Nhận tệp "' + t.name + '" thất bại');
-    }
-  }
-
-  async function _cancelIncomingTransfer(i, transferId, silent) {
-    const slot = camSlots[i];
-    const t = slot.incomingTransfer;
-    if (!t || t.transferId !== transferId) return;
-    slot.incomingTransfer = null; // đặt đồng bộ, trước mọi await
-    t.failed = t.failed || 'đã hủy';
-    if (slot.transferUI && slot.transferUI.id === t.transferId) {
-      slot.transferUI = null;
-      _updateTransferUI(i, true);
-    }
-    await t.writeChain;
-    // Đóng và XÓA phần đã ghi dở trên đĩa
-    if (t.recordingId) { try { await window.recordingBridge.cancelFile(t.recordingId); } catch (e) {} }
-    if (!silent) showCamSignalToast('❌ Đã hủy nhận tệp "' + t.name + '"');
-  }
-
-  // ====== Gửi tệp từ MÁY TÍNH sang điện thoại ======
-  // Dùng lại đúng giao thức data-channel ở chiều nhận (file-start -> các đoạn nhị
-  // phân -> file-end). ĐỌC TỆP TỪNG KHỐI 1MB bằng file.slice() rồi cắt thành đoạn
-  // 64KB để gửi - KHÔNG đọc cả tệp vào RAM, nên tệp ~1GB trở lên vẫn gửi được.
-  const OUTGOING_FILE_CHUNK_SIZE = 64 * 1024;   // khớp kích thước đoạn phía điện thoại
-  const OUTGOING_READ_SIZE = 1024 * 1024;       // mỗi lần đọc 1MB từ đĩa
-  const OUTGOING_HIGH_WATER = 4 * 1024 * 1024;  // hàng đợi gửi quá mức này thì dừng chờ
-  const OUTGOING_LOW_WATER = 1024 * 1024;       // chờ tới khi hàng đợi xuống dưới mức này
-
-  function pickAndSendFileToPhone(i) {
-    const slot = camSlots[i];
-    if (!slot.connected || !slot.dataChannel || slot.dataChannel.readyState !== 'open') {
-      showCamSignalToast('Chưa kết nối với điện thoại');
-      return;
-    }
-    if (slot.sending) {
-      showCamSignalToast('Đang gửi tệp khác, vui lòng đợi');
-      return;
-    }
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.onchange = () => {
-      const file = input.files && input.files[0];
-      if (file) _sendFileToPhone(i, file);
-    };
-    input.click();
-  }
-
-  // Kiểm soát tốc độ gửi (backpressure): chờ hàng đợi của DataChannel vơi bớt
-  // (sự kiện bufferedamountlow) rồi mới gửi tiếp, tránh dồn quá nhiều vào bộ nhớ.
-  function _waitChannelDrain(channel) {
-    return new Promise(resolve => {
-      if (channel.readyState !== 'open' || channel.bufferedAmount <= OUTGOING_LOW_WATER) { resolve(); return; }
-      channel.bufferedAmountLowThreshold = OUTGOING_LOW_WATER;
-      let timer = null;
-      const done = () => {
-        channel.removeEventListener('bufferedamountlow', done);
-        channel.removeEventListener('close', done);
-        clearInterval(timer);
-        resolve();
-      };
-      channel.addEventListener('bufferedamountlow', done);
-      channel.addEventListener('close', done);
-      // Dự phòng phòng khi sự kiện không bắn
-      timer = setInterval(() => {
-        if (channel.readyState !== 'open' || channel.bufferedAmount <= OUTGOING_LOW_WATER) done();
-      }, 250);
-    });
-  }
-
-  async function _sendFileToPhone(i, file) {
-    const slot = camSlots[i];
-    const channel = slot.dataChannel;
-    if (!channel || channel.readyState !== 'open') {
-      showCamSignalToast('Mất kết nối, không gửi được tệp');
-      return;
-    }
-    const transferId = 'out_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
-    const totalChunks = Math.max(1, Math.ceil(file.size / OUTGOING_FILE_CHUNK_SIZE));
-    const stillOpen = () => slot.dataChannel === channel && channel.readyState === 'open';
-    slot.sending = true;
-    slot.transferUI = { id: transferId, dir: 'send', name: file.name, done: 0, total: file.size };
-    renderCamSlotList(); // khóa nút gửi + hiện thanh tiến trình
-    let sent = 0;
-    try {
-      channel.send(JSON.stringify({
-        type: 'file-start',
-        transferId,
-        name: file.name,
-        mimeType: file.type || 'application/octet-stream',
-        size: file.size,
-        totalChunks
-      }));
-      for (let readOffset = 0; readOffset < file.size; readOffset += OUTGOING_READ_SIZE) {
-        const block = await file.slice(readOffset, readOffset + OUTGOING_READ_SIZE).arrayBuffer();
-        for (let off = 0; off < block.byteLength; off += OUTGOING_FILE_CHUNK_SIZE) {
-          if (!stillOpen()) {
-            showCamSignalToast('❌ Mất kết nối giữa chừng khi đang gửi "' + file.name + '"');
-            return;
-          }
-          if (channel.bufferedAmount > OUTGOING_HIGH_WATER) {
-            await _waitChannelDrain(channel);
-            if (!stillOpen()) {
-              showCamSignalToast('❌ Mất kết nối giữa chừng khi đang gửi "' + file.name + '"');
-              return;
-            }
-          }
-          const len = Math.min(OUTGOING_FILE_CHUNK_SIZE, block.byteLength - off);
-          channel.send(new Uint8Array(block, off, len));
-          sent += len;
-          if (slot.transferUI && slot.transferUI.id === transferId) slot.transferUI.done = sent;
-          _updateTransferUI(i);
-        }
-      }
-      channel.send(JSON.stringify({ type: 'file-end', transferId }));
-      showCamSignalToast('✓ Đã gửi "' + file.name + '" sang điện thoại');
-    } catch (err) {
-      showCamSignalToast('❌ Gửi tệp thất bại: ' + ((err && err.message) || err));
-      try { channel.send(JSON.stringify({ type: 'file-cancel', transferId })); } catch (e2) {}
-    } finally {
-      slot.sending = false;
-      if (slot.transferUI && slot.transferUI.id === transferId) slot.transferUI = null;
-      renderCamSlotList();
-    }
-  }
   // Cho Firebase KET NOI THAT SU (socket da "bat tay" xong voi server) truoc
   // khi tu ket noi cac ma da luu luc khoi dong app - day la NGUYEN NHAN chinh
   // khien lan ket noi DAU TIEN sau khi mo app luon cham hon han (vai giay) so
@@ -1036,112 +678,6 @@
     });
   }
 
-  // Cho doc xong du lieu THAT tu file (qua main.js) roi moi ve giao dien,
-  // tranh truong hop hien tam thoi gia tri mac dinh/rong roi lai "nhay" sang
-
-  // ====== Quét QR / mã vạch: điện thoại mở trang web (docs/index.html) rồi quét, kết quả đi
-  // qua Firebase tới đây và được GÕ THẬT vào ô đang chọn trên máy tính (+ Enter). ======
-  let currentSession = null;
-  let sessionRef = null;
-  let lastTs = 0;
-  const qrArea = document.getElementById('qrArea');
-  const qrCanvas = document.getElementById('qrCanvas');
-  const qrLink = document.getElementById('qrLink');
-  const copyLinkBtn = document.getElementById('copyLinkBtn');
-  const qrStatus = document.getElementById('qrStatus');
-  const qrBtn = document.getElementById('qrBtn');
-
-  function genSessionId() {
-    return 'sess_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
-  }
-
-  qrBtn.onclick = () => {
-    if (qrArea.classList.contains('show')) {
-      qrArea.classList.remove('show'); // chỉ ẩn khung, phiên vẫn chạy ngầm
-      qrBtn.textContent = 'Hiện mã QR';
-    } else if (currentSession && sessionRef) {
-      qrArea.classList.add('show');
-      qrBtn.textContent = 'Ẩn mã QR';
-    } else {
-      startSession();
-    }
-  };
-  document.getElementById('refreshQr').onclick = () => startSession();
-
-  const scanHistoryBtn = document.getElementById('scanHistoryBtn');
-  scanHistoryBtn.onclick = async () => {
-    if (!window.scanHistoryBridge) return;
-    const old = scanHistoryBtn.textContent;
-    scanHistoryBtn.textContent = 'Đang tạo file...';
-    try {
-      const r = await window.scanHistoryBridge.exportXlsx();
-      if (r && r.empty) qrStatus.textContent = 'Hôm nay chưa có dữ liệu quét nào.';
-      else if (r && r.ok) qrStatus.textContent = 'Đã tải file Excel hôm nay (' + r.count + ' dòng) vào thư mục Tải xuống.';
-      else qrStatus.textContent = 'Không tạo/mở được file Excel' + (r && r.error ? ': ' + r.error : '.');
-    } catch (e) {
-      qrStatus.textContent = 'Lỗi xuất Excel: ' + e.message;
-    }
-    scanHistoryBtn.textContent = old;
-  };
-
-  function typeScanned(rawText) {
-    const clean = sanitizeText(rawText);
-    if (!clean || !window.typerBridge) return;
-    window.typerBridge.edit(0, clean);
-    window.typerBridge.edit(0, '\n'); // tự bấm Enter sau mỗi lần quét, như máy quét mã vạch
-    _showTyped(0, clean);
-    try { if (window.scanHistoryBridge) window.scanHistoryBridge.add(clean); } catch (e) {}
-  }
-
-  function startSession() {
-    try {
-      if (typeof QRCode === 'undefined') { qrStatus.textContent = 'Lỗi: thư viện QRCode chưa tải được.'; qrArea.classList.add('show'); return; }
-      if (typeof firebase === 'undefined' || !db) { qrStatus.textContent = 'Lỗi: Firebase chưa sẵn sàng (kiểm tra mạng internet).'; qrArea.classList.add('show'); return; }
-
-      stopSession();
-      currentSession = genSessionId();
-      const link = `${window.MOBILE_SCAN_URL}?session=${currentSession}`;
-      QRCode.toCanvas(qrCanvas, link, { width: 220, margin: 1 }, (err) => {
-        if (err) qrStatus.textContent = 'Lỗi vẽ QR: ' + err.message;
-      });
-      qrLink.href = link;
-      qrLink.textContent = link;
-      copyLinkBtn.onclick = () => {
-        navigator.clipboard.writeText(link).then(() => {
-          copyLinkBtn.textContent = 'Đã sao chép';
-          setTimeout(() => { copyLinkBtn.textContent = 'Sao chép link'; }, 1200);
-        }).catch(() => { qrStatus.textContent = 'Không sao chép được, hãy tự chọn và copy link.'; });
-      };
-      qrStatus.textContent = 'Đang chờ dữ liệu quét...';
-      qrArea.classList.add('show');
-      qrBtn.textContent = 'Ẩn mã QR';
-
-      sessionRef = db.ref('sessions/' + currentSession);
-      // Đóng app (kể cả tắt đột ngột/mất mạng) = đóng phiên: Firebase tự xoá phiên này.
-      sessionRef.onDisconnect().remove().catch(() => {});
-      sessionRef.set({ createdAt: firebase.database.ServerValue.TIMESTAMP })
-        .catch(e => { qrStatus.textContent = 'Lỗi ghi Firebase: ' + e.message; });
-
-      sessionRef.child('data').on('value', snap => {
-        const val = snap.val();
-        if (!val || !val.text) return;
-        if (val.ts && val.ts === lastTs) return;
-        lastTs = val.ts || Date.now();
-        qrStatus.textContent = 'Đã nhận: ' + sanitizeText(val.text).slice(0, 40);
-        typeScanned(val.text);
-      }, (err) => { qrStatus.textContent = 'Lỗi lắng nghe Firebase: ' + err.message; });
-    } catch (e) {
-      qrStatus.textContent = 'Lỗi: ' + e.message;
-      qrArea.classList.add('show');
-    }
-  }
-  window.addEventListener('beforeunload', () => { try { if (sessionRef) sessionRef.remove(); } catch (e) {} });
-  function stopSession() {
-    if (sessionRef) { sessionRef.child('data').off(); sessionRef.remove().catch(() => {}); }
-    sessionRef = null; currentSession = null; lastTs = 0;
-  }
-
-
   // ====== Công tắc + nút điều khiển ======
   const typingSwitch = document.getElementById('typingSwitch');
   const typingState = document.getElementById('typingState');
@@ -1169,14 +705,13 @@
     if (!s.supported) document.getElementById('warnBox').classList.add('show');
   }).catch(() => {});
 
-  // ====== Khởi động: tự kết nối lại bằng mã đã lưu ======
+  // ====== Khởi động: tự kết nối bằng mã cố định (trừ khi người dùng đã bấm Ngắt) ======
   renderCamSlotList();
   localStoreReady.then(() => {
     _waitForFirebaseConnected(3000).then(() => {
-      const savedCodesAtStartup = camRoomCodesStore.load();
+      const saved = camRoomCodesStore.load();
       camSlots.forEach((slot, i) => {
-        const saved = (savedCodesAtStartup[i] || '').trim();
-        if (saved && !slot.roomCode) connectSlot(i, saved);
+        if (((saved && saved[i]) || '').trim() && !slot.roomCode) connectSlot(i, FIXED_CODE);
       });
     });
   });
