@@ -49,6 +49,14 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
+        <!-- Anh dung hinh tam thoi: che luc chup anh goc (zoom 1x) de nguoi dung khong thay gi doi. -->
+        <ImageView
+            android:id="@+id/freeze_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/scan_placeholder"
             android:layout_width="match_parent"

@@ -32,6 +32,8 @@ class ScanSettingsActivity : AppCompatActivity() {
     private lateinit var exceptionsBox: LinearLayout
     private lateinit var historyCount: TextView
     private lateinit var autoClearRow: LinearLayout
+    private lateinit var photoToggle: TextView
+    private lateinit var zoomRow: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,6 +87,35 @@ class ScanSettingsActivity : AppCompatActivity() {
             rebuildExceptions()
         }, lpWrap(top = 8))
 
+        // ---------- Chup anh khi quet ----------
+        root.addView(heading("Chụp ảnh khi quét"))
+        photoToggle = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = box(CARD, 12, ACCENT)
+            setOnClickListener {
+                val on = !ScanPhotoSettings.isEnabled(this@ScanSettingsActivity)
+                ScanPhotoSettings.setEnabled(this@ScanSettingsActivity, on)
+                if (on && !ScanPhotoSaver.hasStoragePermission(this@ScanSettingsActivity)) {
+                    androidx.core.app.ActivityCompat.requestPermissions(
+                        this@ScanSettingsActivity,
+                        arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 3001
+                    )
+                }
+                refreshPhoto()
+            }
+        }
+        root.addView(photoToggle, lpWrap(top = 8))
+        root.addView(body(
+            "Mỗi lần quét xong, app tự chụp ảnh gốc (không phóng to) và lưu vào thư viện ảnh, " +
+                "thư mục Pictures/MayQuet/, tên ảnh = mã + ngày giờ, trên ảnh có in mã và thời gian."
+        ))
+        root.addView(body("Phóng to khi quét (đưa máy xa hơn vẫn đọc được mã; ảnh chụp vẫn là ảnh gốc):"))
+        zoomRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        root.addView(zoomRow)
+
         // ---------- Lich su quet ----------
         root.addView(heading("Lịch sử quét"))
         historyCount = body("")
@@ -122,6 +153,32 @@ class ScanSettingsActivity : AppCompatActivity() {
         rebuildExceptions()
         refreshAutoClear()
         refreshHistoryCount()
+        refreshPhoto()
+    }
+
+    private fun refreshPhoto() {
+        val on = ScanPhotoSettings.isEnabled(this)
+        photoToggle.text = (if (on) "✅  " else "⬜  ") + "Chụp ảnh mỗi khi quét được mã"
+        zoomRow.removeAllViews()
+        val current = ScanPhotoSettings.getZoom(this)
+        ScanPhotoSettings.ZOOM_CHOICES.forEach { z ->
+            val label = if (z % 1f == 0f) "${z.toInt()}x" else "${z}x"
+            val chip = TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                background = box(if (current == z) ACCENT else CHIP, 20)
+                setOnClickListener {
+                    ScanPhotoSettings.setZoom(this@ScanSettingsActivity, z)
+                    refreshPhoto()
+                }
+            }
+            zoomRow.addView(chip, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8); topMargin = dp(6) })
+        }
     }
 
     // ============================== GIOI HAN TRUNG LAP ==============================

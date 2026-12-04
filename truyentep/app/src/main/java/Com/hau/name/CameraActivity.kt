@@ -19,6 +19,15 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.util.Size
+import android.widget.ImageView
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -65,6 +74,10 @@ class CameraActivity : AppCompatActivity() {
     private var scanExecutor: ExecutorService? = null
     private var barcodeScanner: BarcodeScanner? = null
     private var scanning = false
+    private lateinit var freezeView: ImageView
+    private var imageCapture: ImageCapture? = null
+    private var capturing = false
+    private val photoExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private var torchOn = false
     /** true = dang "nghi" sau khi xu ly 1 ma: bo qua moi khung toi cho toi khi het nghi. */
     private val frameHandled = AtomicBoolean(false)
@@ -106,6 +119,7 @@ class CameraActivity : AppCompatActivity() {
         ledStrip.setConnected(false)
 
         previewView = findViewById(R.id.preview)
+        freezeView = findViewById(R.id.freeze_view)
         // TextureView de bo goc khung quet (SurfaceView khong bi cat theo outline)
         previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         scanPlaceholder = findViewById(R.id.scan_placeholder)
@@ -152,7 +166,10 @@ class CameraActivity : AppCompatActivity() {
         when (requestCode) {
             // Tu choi thong bao van chay binh thuong (chi khong thay thong bao) - khong can chan app.
             REQUEST_CODE_PERMISSIONS -> startPairingAndService()
-            REQUEST_CODE_CAMERA -> startScanner()
+            REQUEST_CODE_CAMERA -> {
+                startScanner()
+                requestStoragePermissionIfNeeded()
+            }
         }
     }
 
@@ -191,6 +208,7 @@ class CameraActivity : AppCompatActivity() {
             )
         } else {
             startScanner()
+            requestStoragePermissionIfNeeded()
         }
     }
 
@@ -223,7 +241,25 @@ class CameraActivity : AppCompatActivity() {
                 scanExecutor = executor
                 analysis.setAnalyzer(executor) { imageProxy -> analyzeFrame(imageProxy, scanner) }
                 provider.unbindAll()
-                camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                val capture = ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .setResolutionSelector(
+                        ResolutionSelector.Builder()
+                            .setResolutionStrategy(
+                                ResolutionStrategy(Size(1920, 1080),
+                                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+                            ).build()
+                    ).build()
+                imageCapture = capture
+                camera = try {
+                    provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis, capture)
+                } catch (e: Exception) {
+                    // May khong ho tro 3 luong cung luc: bo chup anh, van quet binh thuong.
+                    imageCapture = null
+                    provider.unbindAll()
+                    provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                }
+                applyScanZoom()
             } catch (e: Exception) {
                 Toast.makeText(this, "Không mở được camera: ${e.message}", Toast.LENGTH_SHORT).show()
                 stopScanner()
@@ -242,6 +278,9 @@ class CameraActivity : AppCompatActivity() {
             }
             torchOn = false
             camera = null
+            imageCapture = null
+            capturing = false
+            freezeView.visibility = View.GONE
             try { cameraProvider?.unbindAll() } catch (ignored: Exception) { }
             try { barcodeScanner?.close() } catch (ignored: Exception) { }
             barcodeScanner = null
@@ -348,6 +387,7 @@ class CameraActivity : AppCompatActivity() {
                 scanOutput.show(content)
                 addToScanList(content)
                 ScanHistoryStore.addEntry(this, content)
+                capturePhotoHidden(content)
             } else {
                 // Gui that bai thi KHONG tinh vao gioi han quet lap, de quet lai duoc ngay.
                 if (lastScanned == content) {
@@ -373,9 +413,103 @@ class CameraActivity : AppCompatActivity() {
 
     private fun scheduleRearm(delayMs: Long) {
         rearmRunnable?.let { mainHandler.removeCallbacks(it) }
-        val r = Runnable { frameHandled.set(false) }
+        // Dang chup anh goc (zoom 1x) thi chua nhan ma moi, tranh quet lai o zoom sai.
+        val r = object : Runnable {
+            override fun run() {
+                if (capturing) mainHandler.postDelayed(this, 100L) else frameHandled.set(false)
+            }
+        }
         rearmRunnable = r
         mainHandler.postDelayed(r, delayMs)
+    }
+
+    // ============================== CHUP ANH KHI QUET ==============================
+
+    /** Chi Android 9 tro xuong moi can xin quyen ghi bo nho de luu anh. */
+    private fun requestStoragePermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && ScanPhotoSettings.isEnabled(this) &&
+            !ScanPhotoSaver.hasStoragePermission(this)
+        ) {
+            ActivityCompat.requestPermissions(
+                this, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQUEST_CODE_STORAGE
+            )
+        }
+    }
+
+    private fun applyScanZoom() {
+        val cam = camera ?: return
+        val zs = cam.cameraInfo.zoomState.value
+        val want = ScanPhotoSettings.getZoom(this)
+        val z = if (zs != null) want.coerceIn(zs.minZoomRatio, zs.maxZoomRatio) else want
+        try { cam.cameraControl.setZoomRatio(z) } catch (ignored: Exception) { }
+    }
+
+    /**
+     * Chup anh GOC (zoom 1x) ma khong lo ra man hinh: dong bang khung preview dang phong to bang
+     * 1 anh tinh phu len, dua zoom ve 1x -> chup -> zoom lai -> go anh tinh. Nguoi dung chi thay
+     * man hinh dung yen o muc phong to.
+     */
+    private fun capturePhotoHidden(content: String) {
+        if (!ScanPhotoSettings.isEnabled(this) || capturing || !scanning) return
+        val capture = imageCapture ?: return
+        val cam = camera ?: return
+        if (!ScanPhotoSaver.hasStoragePermission(this)) return
+        capturing = true
+
+        // Dong bang man hinh (neu lay duoc anh preview).
+        try {
+            previewView.bitmap?.let {
+                freezeView.setImageBitmap(it)
+                freezeView.visibility = View.VISIBLE
+            }
+        } catch (ignored: Exception) { }
+
+        try { cam.cameraControl.setZoomRatio(1f) } catch (ignored: Exception) { }
+        // Cho cam bien ve 1x va lay net lai 1 chut roi moi chup.
+        mainHandler.postDelayed({
+            if (!scanning) { finishCapture(); return@postDelayed }
+            capture.takePicture(photoExecutor, object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(image: ImageProxy) {
+                    var bmp: Bitmap? = null
+                    try {
+                        val buf = image.planes[0].buffer
+                        val bytes = ByteArray(buf.remaining()).also { buf.get(it) }
+                        val rot = image.imageInfo.rotationDegrees
+                        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        bmp = if (raw != null && rot != 0) {
+                            val m = Matrix().apply { postRotate(rot.toFloat()) }
+                            Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+                                .also { if (it !== raw) raw.recycle() }
+                        } else raw
+                    } catch (ignored: Exception) {
+                    } finally {
+                        image.close()
+                    }
+                    // Chup xong -> tra zoom ngay, luu anh ben tren luong nen.
+                    mainHandler.post { restoreZoomThenUnfreeze() }
+                    bmp?.let {
+                        ScanPhotoSaver.save(applicationContext, it, content)
+                        it.recycle()
+                    }
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    mainHandler.post { restoreZoomThenUnfreeze() }
+                }
+            })
+        }, 350L)
+    }
+
+    private fun restoreZoomThenUnfreeze() {
+        applyScanZoom()
+        // Cho vai khung hinh phong to hien len roi moi go anh tinh -> khong thay nhap nhay.
+        mainHandler.postDelayed({ finishCapture() }, 300L)
+    }
+
+    private fun finishCapture() {
+        freezeView.visibility = View.GONE
+        freezeView.setImageDrawable(null)
+        capturing = false
     }
 
     private fun toggleTorch() {
@@ -419,6 +553,7 @@ class CameraActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         stopScanner()
+        photoExecutor.shutdown()
         scanOutput.release()
     }
 
@@ -439,6 +574,7 @@ class CameraActivity : AppCompatActivity() {
     companion object {
         private const val REQUEST_CODE_PERMISSIONS = 2001
         private const val REQUEST_CODE_CAMERA = 2002
+        private const val REQUEST_CODE_STORAGE = 2003
         private const val MAX_LIST_ITEMS = 500
         const val PREFS_NAME = "home_camera"
         /** Ma ghep noi CO DINH, dung chung voi app may tinh. */
