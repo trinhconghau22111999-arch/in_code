@@ -87,21 +87,56 @@ ipcMain.on('app:set-autostart', (e, on) => {
 });
 ipcMain.on('app:hide-window', (e) => {
   const w = BrowserWindow.fromWebContents(e.sender);
-  if (w) w.hide();
+  if (w) w.minimize();
 });
 
 
 // ====== Chạy ngầm: không hiện cửa sổ, chỉ có biểu tượng nhỏ ở khay hệ thống ======
-// Cửa sổ vẫn được tạo nhưng ẨN HOÀN TOÀN (chỉ để chạy phần kết nối điện thoại).
-// Biểu tượng khay CHỚP liên tục (1 giây 2 lần) khi đang kết nối với điện thoại.
+// Cửa sổ khởi động ở trạng thái THU NHỎ: có nút trên thanh taskbar nhưng không bật lên che màn hình.
+// Bấm X cũng chỉ thu nhỏ (nút taskbar vẫn còn). Trạng thái kết nối hiện bằng CHẤM MÀU
+// trên biểu tượng khay + biểu tượng phủ trên nút taskbar (xám = chưa, vàng = đang kết nối, xanh = đã kết nối).
 let mainWindow = null;
 let tray = null;
 let quitting = false;
 let connState = 'off'; // 'off' | 'connecting' | 'connected'
-let blinkTimer = null;
 const ICON_PATH = path.join(__dirname, 'build', 'icon.ico');
-let trayImg = null;
-const emptyImg = nativeImage.createEmpty();
+let baseImg = null;
+const statusIcons = {};
+const STATUS_COLORS = { off: [154, 160, 166], connecting: [255, 176, 32], connected: [46, 204, 113] };
+
+// Vẽ chấm tròn màu ở góc dưới-phải của biểu tượng gốc (có viền tối cho dễ nhìn).
+function makeStatusIcon(state, size) {
+  const key = state + ':' + size;
+  if (statusIcons[key]) return statusIcons[key];
+  if (!baseImg || baseImg.isEmpty()) return nativeImage.createEmpty();
+  const img = baseImg.resize({ width: size, height: size, quality: 'best' });
+  const buf = Buffer.from(img.toBitmap()); // BGRA
+  const r = Math.max(3, Math.round(size * 0.22));
+  const cx = size - r - 1, cy = size - r - 1;
+  const [cr, cg, cb] = STATUS_COLORS[state] || STATUS_COLORS.off;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x - cx, y - cy);
+      if (d > r + 1.2) continue;
+      const i = (y * size + x) * 4;
+      if (d > r - 0.3) { buf[i] = 17; buf[i + 1] = 17; buf[i + 2] = 17; buf[i + 3] = 255; }
+      else { buf[i] = cb; buf[i + 1] = cg; buf[i + 2] = cr; buf[i + 3] = 255; }
+    }
+  }
+  return (statusIcons[key] = nativeImage.createFromBitmap(buf, { width: size, height: size }));
+}
+
+function applyStatusVisuals() {
+  try { if (tray) tray.setImage(makeStatusIcon(connState, 32)); } catch (e) {}
+  try { if (mainWindow) mainWindow.setOverlayIcon(makeStatusIcon(connState, 16), connLabel()); } catch (e) {}
+}
+
+function showMainWindow() {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -122,7 +157,10 @@ function createWindow() {
     }
   });
   mainWindow.loadFile('index.html');
-  mainWindow.on('close', (e) => { if (!quitting) { e.preventDefault(); mainWindow.hide(); } });
+  // Mở app: hiện nút trên taskbar nhưng để cửa sổ thu nhỏ (không bật lên che màn hình).
+  mainWindow.once('ready-to-show', () => { mainWindow.showInactive(); mainWindow.minimize(); applyStatusVisuals(); });
+  // Bấm X: chỉ thu nhỏ xuống taskbar (app vẫn chạy). Thoát hẳn: chuột phải biểu tượng khay -> Thoát.
+  mainWindow.on('close', (e) => { if (!quitting) { e.preventDefault(); mainWindow.minimize(); } });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -156,42 +194,28 @@ function updateTray() {
   ]));
 }
 
-// Khi ĐANG kết nối: biểu tượng khay chớp liên tục, 1 giây chớp 2 lần
-// (mỗi lần chớp = tắt rồi sáng lại, đổi trạng thái mỗi 250ms). Mất kết nối thì ngừng chớp.
-function startBlink() {
-  if (!tray || !trayImg) return;
-  stopBlink();
-  let off = false;
-  blinkTimer = setInterval(() => {
-    off = !off;
-    try { tray.setImage(off ? emptyImg : trayImg); } catch (e) {}
-  }, 250);
-}
-function stopBlink() {
-  if (blinkTimer) { clearInterval(blinkTimer); blinkTimer = null; }
-  if (tray && trayImg) { try { tray.setImage(trayImg); } catch (e) {} }
-}
-
 ipcMain.on('app:conn-state', (e, state) => {
   if (!['off', 'connecting', 'connected'].includes(state) || state === connState) return;
   connState = state;
   updateTray();
-  if (state === 'connected') startBlink(); else stopBlink();
+  applyStatusVisuals();
 });
 
 function createTray() {
   try {
-    const img = nativeImage.createFromPath(ICON_PATH);
-    trayImg = img.isEmpty() ? nativeImage.createEmpty() : img;
-    tray = new Tray(trayImg);
+    tray = new Tray(makeStatusIcon(connState, 32));
+    tray.on('click', showMainWindow);
+    tray.on('double-click', showMainWindow);
     updateTray();
   } catch (err) { /* không có khay thì thôi */ }
 }
 
+app.on('second-instance', showMainWindow); // bấm lối tắt lần nữa -> hiện cửa sổ
 app.on('before-quit', () => { quitting = true; typer.stop(); });
 
 app.whenReady().then(() => {
   if (!gotSingleLock) return; // đã có 1 bản đang chạy - bản này sắp thoát
+  baseImg = nativeImage.createFromPath(ICON_PATH);
   loadTypingSettings();
   typer.start(); // khởi động sẵn để lần gõ đầu tiên không bị trễ
   createWindow();
