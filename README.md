@@ -11,7 +11,7 @@
 ## Cách dùng
 
 1. Cài file `.exe` (tab **Actions** → lượt chạy mới nhất → *Artifacts* → `nhan-nhap-lieu-windows`).
-2. Mở app: **không hiện cửa sổ**, chỉ có biểu tượng nhỏ ở khay hệ thống (góc dưới bên phải). App tự kết nối bằng mã `BANHTHITUNG`; khi kết nối được, biểu tượng **chớp** vài lần.
+2. Mở app: **không hiện cửa sổ**, chỉ có biểu tượng nhỏ ở khay hệ thống (góc dưới bên phải). App tự kết nối bằng mã `BANHTHITUNG`; khi đang kết nối với điện thoại, biểu tượng **chớp liên tục (1 giây 2 lần)**.
 3. Click vào ô cần nhập ở bất kỳ ứng dụng nào, rồi gõ trên điện thoại.
 4. Chuột phải biểu tượng ở khay: xem trạng thái, bật/tắt gõ, tự chạy khi mở Windows, *Thoát*.
 

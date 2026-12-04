@@ -93,7 +93,7 @@ ipcMain.on('app:hide-window', (e) => {
 
 // ====== Chạy ngầm: không hiện cửa sổ, chỉ có biểu tượng nhỏ ở khay hệ thống ======
 // Cửa sổ vẫn được tạo nhưng ẨN HOÀN TOÀN (chỉ để chạy phần kết nối điện thoại).
-// Biểu tượng khay CHỚP vài lần mỗi khi kết nối được với điện thoại.
+// Biểu tượng khay CHỚP liên tục (1 giây 2 lần) khi đang kết nối với điện thoại.
 let mainWindow = null;
 let tray = null;
 let quitting = false;
@@ -156,23 +156,27 @@ function updateTray() {
   ]));
 }
 
-// Chớp biểu tượng khay `times` lần (ẩn/hiện xen kẽ).
-function blinkTray(times) {
+// Khi ĐANG kết nối: biểu tượng khay chớp liên tục, 1 giây chớp 2 lần
+// (mỗi lần chớp = tắt rồi sáng lại, đổi trạng thái mỗi 250ms). Mất kết nối thì ngừng chớp.
+function startBlink() {
   if (!tray || !trayImg) return;
-  clearInterval(blinkTimer);
-  let n = 0;
+  stopBlink();
+  let off = false;
   blinkTimer = setInterval(() => {
-    n++;
-    tray.setImage(n % 2 ? emptyImg : trayImg);
-    if (n >= times * 2) { clearInterval(blinkTimer); tray.setImage(trayImg); }
-  }, 350);
+    off = !off;
+    try { tray.setImage(off ? emptyImg : trayImg); } catch (e) {}
+  }, 250);
+}
+function stopBlink() {
+  if (blinkTimer) { clearInterval(blinkTimer); blinkTimer = null; }
+  if (tray && trayImg) { try { tray.setImage(trayImg); } catch (e) {} }
 }
 
 ipcMain.on('app:conn-state', (e, state) => {
   if (!['off', 'connecting', 'connected'].includes(state) || state === connState) return;
   connState = state;
   updateTray();
-  if (state === 'connected') blinkTray(5);
+  if (state === 'connected') startBlink(); else stopBlink();
 });
 
 function createTray() {
