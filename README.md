@@ -16,3 +16,12 @@
 4. Chuột phải biểu tượng ở khay: xem trạng thái, bật/tắt gõ, tự chạy khi mở Windows, *Thoát*.
 
 > Windows không cho app thường gõ vào cửa sổ đang chạy bằng quyền Quản trị. Muốn gõ vào các cửa sổ đó, hãy mở app bằng quyền Quản trị.
+
+## App thứ 2: `truyentep/` (Android, trên điện thoại)
+
+Bản **sao nguyên trạng** của app `truyentep` (repo `trinhconghau22111999-arch/truyentep`) được đặt trong thư mục
+`truyentep/` của repo này. Đây là app Android; workflow `.github/workflows/build-android.yml` build ra APK
+(tab **Actions** → *Artifacts* → `truyentep-apk`). Repo `truyentep` gốc không bị thay đổi.
+
+Workflow này cần 3 GitHub Secrets trong repo `in_code`: `GOOGLE_SERVICES_JSON_BASE64`, `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`
+(giống các secret đang dùng ở repo `truyentep`).
