@@ -79,7 +79,7 @@ jobs:
               {
                 "client_info": {
                   "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
-                  "android_client_info": { "package_name": "com.hau.nhapnhaplieu.rieng" }
+                  "android_client_info": { "package_name": "qr.truyentep" }
                 },
                 "oauth_client": [],
                 "api_key": [ { "current_key": "AIzaPlaceholderNotForProduction0000000000" } ],
@@ -90,17 +90,6 @@ jobs:
           }
           JSON
           fi
-
-      - name: Doi package_name trong google-services.json sang ID app
-        run: |
-          python3 - <<'PY'
-          import json
-          p = "app/google-services.json"
-          d = json.load(open(p, encoding="utf-8"))
-          for c in d.get("client", []):
-              c["client_info"]["android_client_info"]["package_name"] = "com.hau.nhapnhaplieu.rieng"
-          json.dump(d, open(p, "w", encoding="utf-8"), indent=2)
-          PY
 
       - name: Giai ma keystore rieng (chu ky doc quyen)
         env:

@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         // ID MOI (khac "qr.truyentep" cu) -> Android coi la 1 app hoan toan moi.
-        applicationId = "com.hau.nhapnhaplieu.rieng"
+        applicationId = "qr.truyentep"
         minSdk = 24
         targetSdk = 34
         // Danh so lai tu dau: versionCode = so lan chay workflow (bat dau tu 1).
