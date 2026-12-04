@@ -1,37 +1,84 @@
+@file:OptIn(androidx.camera.core.ExperimentalGetImage::class)
+
 package Com.hau.name
 
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.google.mlkit.vision.barcode.BarcodeScanner
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * MAN HINH DUY NHAT cua app: chi con khung nhap chu + nut "Dan".
- * Khong con camera, chup anh, gui/nhan tep, hien trang thai ket noi hay so may ket noi.
+ * MAN HINH CHINH cua app: [nut Cai dat] -> [khung quet CO DINH] -> [o nhap + nut Dan].
  *
- * Luong: (Android 13+) xin quyen THONG BAO -> ghi ma ghep noi CO DINH [FIXED_ROOM_CODE]
- * -> bat CameraStreamService (giu ket noi voi may tinh) -> khung nhap chi mo khoa khi da
- * ket noi may tinh (chua ket noi thi o nhap bi khoa va hien chu nhac ngay trong o).
- * Bam Back = thoat han + ngat ket noi.
+ * - Khung quet nam co dinh tren man hinh (khong noi, khong keo). Quet duoc ma QR/vach thi
+ *   DAN noi dung vao o nhap ngay ben duoi va GUI luon sang may tinh (kem Enter), giong
+ *   chuc nang "quet + Enter" cua app ban phim "key".
+ * - Loc ky tu dac biet va gioi han quet trung lap lay tu man hinh Cai dat (ScanSettingsActivity).
+ * - Chua ket noi may tinh thi khong xuat ma (bao 1 lan), o nhap van bi khoa nhu cu.
+ *
+ * Luong ghép noi (giu nguyen): xin quyen THONG BAO -> ghi ma CO DINH [FIXED_ROOM_CODE] -> bat
+ * CameraStreamService (giu ket noi voi may tinh). Bam Back = thoat han + ngat ket noi.
  */
 class CameraActivity : AppCompatActivity() {
 
     private var textSync: TextSyncController? = null
     private var started = false
-    private val statusListenerHandler = Handler(Looper.getMainLooper())
+    private var connected = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    // ---- quet ma ----
+    private lateinit var previewView: PreviewView
+    private lateinit var scanPlaceholder: TextView
+    private lateinit var btnTorch: TextView
+    private lateinit var btnCancelScan: TextView
+    private var cameraProvider: ProcessCameraProvider? = null
+    private var camera: Camera? = null
+    private var scanExecutor: ExecutorService? = null
+    private var barcodeScanner: BarcodeScanner? = null
+    private var scanning = false
+    /** true khi nguoi dung bam Huy: khong tu mo lai camera khi quay lai man hinh cho toi khi bam "quet lai". */
+    private var userStopped = false
+    private var torchOn = false
+    /** true = dang "nghi" sau khi xu ly 1 ma: bo qua moi khung toi cho toi khi het nghi. */
+    private val frameHandled = AtomicBoolean(false)
+    private var rearmRunnable: Runnable? = null
+    private var lastScanned: String? = null
+    private var duplicateStreak = 0
+    private var duplicateToastShown = false
+    private var lastBlockedContent: String? = null
 
     private val connectionStatusListener = object : CameraStreamService.ConnectionStatusListener {
         override fun onConnectionStatusChanged(connectedCount: Int, maxViewers: Int) {
-            runOnUiThread { textSync?.setConnected(connectedCount > 0) }
+            runOnUiThread {
+                connected = connectedCount > 0
+                textSync?.setConnected(connected)
+            }
         }
     }
 
@@ -43,7 +90,7 @@ class CameraActivity : AppCompatActivity() {
             if (service != null) {
                 service.addConnectionStatusListener(connectionStatusListener)
             } else {
-                statusListenerHandler.postDelayed(this, 300L)
+                mainHandler.postDelayed(this, 300L)
             }
         }
     }
@@ -57,6 +104,27 @@ class CameraActivity : AppCompatActivity() {
             findViewById<Button>(R.id.btn_paste)
         )
         textSync?.setConnected(false)
+
+        previewView = findViewById(R.id.preview)
+        // TextureView de bo goc khung quet (SurfaceView khong bi cat theo outline)
+        previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        scanPlaceholder = findViewById(R.id.scan_placeholder)
+        btnTorch = findViewById(R.id.btn_torch)
+        btnCancelScan = findViewById(R.id.btn_cancel_scan)
+
+        findViewById<TextView>(R.id.btn_settings).setOnClickListener {
+            startActivity(Intent(this, ScanSettingsActivity::class.java))
+        }
+        btnTorch.setOnClickListener { toggleTorch() }
+        btnCancelScan.setOnClickListener {
+            userStopped = true
+            stopScanner(showPlaceholder = true)
+        }
+        scanPlaceholder.setOnClickListener {
+            userStopped = false
+            startScanner()
+        }
+
         requestNotificationPermissionThenStart()
     }
 
@@ -77,9 +145,11 @@ class CameraActivity : AppCompatActivity() {
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != REQUEST_CODE_PERMISSIONS) return
-        // Tu choi thong bao van chay binh thuong (chi khong thay thong bao) - khong can chan app.
-        startPairingAndService()
+        when (requestCode) {
+            // Tu choi thong bao van chay binh thuong (chi khong thay thong bao) - khong can chan app.
+            REQUEST_CODE_PERMISSIONS -> startPairingAndService()
+            REQUEST_CODE_CAMERA -> startScanner()
+        }
     }
 
     /** Ma ghep noi CO DINH [FIXED_ROOM_CODE] (khop voi app "Nhan Nhap Lieu" tren may tinh). */
@@ -107,21 +177,226 @@ class CameraActivity : AppCompatActivity() {
                 Toast.makeText(this, "Không thể ghi trạng thái phòng lên máy chủ: ${e.message}",
                     Toast.LENGTH_LONG).show()
             }
+
+        // Sau buoc thong bao: xin quyen camera de bat khung quet.
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this, arrayOf(Manifest.permission.CAMERA), REQUEST_CODE_CAMERA
+            )
+        } else {
+            startScanner()
+        }
+    }
+
+    // ============================== KHUNG QUET (CO DINH) ==============================
+
+    private fun startScanner() {
+        if (scanning || userStopped) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+            != PackageManager.PERMISSION_GRANTED
+        ) return
+        scanning = true
+        setFrameState(running = true)
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            try {
+                if (!scanning) return@addListener // da tat trong luc cho camera
+                val provider = future.get()
+                cameraProvider = provider
+                val preview = Preview.Builder().build().also {
+                    it.setSurfaceProvider(previewView.surfaceProvider)
+                }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                val scanner = BarcodeScanning.getClient()
+                barcodeScanner = scanner
+                frameHandled.set(false)
+                // Phan tich khung hinh tren luong NEN rieng, khong chiem luong chinh.
+                val executor = Executors.newSingleThreadExecutor()
+                scanExecutor = executor
+                analysis.setAnalyzer(executor) { imageProxy -> analyzeFrame(imageProxy, scanner) }
+                provider.unbindAll()
+                camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+            } catch (e: Exception) {
+                Toast.makeText(this, "Không mở được camera: ${e.message}", Toast.LENGTH_SHORT).show()
+                stopScanner(showPlaceholder = true)
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    /** Tat camera + ML Kit + go trang thai nghi. An toan khi goi nhieu lan. */
+    private fun stopScanner(showPlaceholder: Boolean) {
+        if (scanning) {
+            scanning = false
+            rearmRunnable?.let { mainHandler.removeCallbacks(it) }
+            rearmRunnable = null
+            if (torchOn) {
+                try { camera?.cameraControl?.enableTorch(false) } catch (ignored: Exception) { }
+            }
+            torchOn = false
+            camera = null
+            try { cameraProvider?.unbindAll() } catch (ignored: Exception) { }
+            try { barcodeScanner?.close() } catch (ignored: Exception) { }
+            barcodeScanner = null
+            scanExecutor?.shutdown()
+            scanExecutor = null
+        }
+        setFrameState(running = false, showPlaceholder = showPlaceholder)
+    }
+
+    private fun setFrameState(running: Boolean, showPlaceholder: Boolean = true) {
+        previewView.visibility = if (running) View.VISIBLE else View.INVISIBLE
+        scanPlaceholder.visibility = if (running) View.GONE else View.VISIBLE
+        scanPlaceholder.text = if (showPlaceholder && userStopped) {
+            "Đã tắt quét.\nBấm vào đây để quét lại"
+        } else {
+            "Đang mở camera…"
+        }
+        btnTorch.visibility = if (running) View.VISIBLE else View.GONE
+        btnCancelScan.visibility = if (running) View.VISIBLE else View.GONE
+    }
+
+    /** Chay lien tuc tren luong nen - LUON dong imageProxy (ke ca khi loi), neu khong camera se "tac". */
+    private fun analyzeFrame(imageProxy: ImageProxy, scanner: BarcodeScanner) {
+        try {
+            val mediaImage = imageProxy.image
+            if (mediaImage == null || frameHandled.get()) {
+                imageProxy.close()
+                return
+            }
+            val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+            scanner.process(image)
+                .addOnSuccessListener { barcodes -> handleBarcodes(barcodes) }
+                .addOnFailureListener { /* bo qua 1 khung loi */ }
+                .addOnCompleteListener { imageProxy.close() }
+        } catch (e: Exception) {
+            try { imageProxy.close() } catch (ignored: Exception) { }
+        }
+    }
+
+    /** Uu tien rawValue, roi displayValue, cuoi cung giai ma rawBytes (UTF-8, loi thi ISO-8859-1). */
+    private fun extractBarcodeText(barcode: Barcode): String? {
+        val raw = barcode.rawValue
+        if (!raw.isNullOrEmpty()) return raw
+        val shown = barcode.displayValue
+        if (!shown.isNullOrEmpty()) return shown
+        val bytes = barcode.rawBytes ?: return null
+        if (bytes.isEmpty()) return null
+        return try {
+            val utf8 = String(bytes, Charsets.UTF_8)
+            if (utf8.contains('\uFFFD')) String(bytes, Charsets.ISO_8859_1) else utf8
+        } catch (e: Exception) {
+            String(bytes, Charsets.ISO_8859_1)
+        }
+    }
+
+    /** ML Kit tra ket qua tren luong chinh. */
+    private fun handleBarcodes(barcodes: List<Barcode>) {
+        if (!scanning || frameHandled.get()) return
+        val content = barcodes.asSequence().mapNotNull { extractBarcodeText(it) }.firstOrNull() ?: return
+        // Co nguyen tu: chi 1 ket qua duoc xu ly moi luot.
+        if (!frameHandled.compareAndSet(false, true)) return
+        var delayMs = 1500L
+        try {
+            delayMs = onScanned(content)
+        } catch (e: Exception) {
+            // Khong de loi 1 ma lam sap man hinh.
+        } finally {
+            if (scanning) scheduleRearm(delayMs)
+        }
+    }
+
+    /** Xu ly 1 ma quet duoc. Tra ve so mili-giay can "nghi" truoc khi nhan ma ke tiep. */
+    private fun onScanned(content: String): Long {
+        // 1) Bo loc ky tu dac biet (Cai dat -> Bo loc ky tu dac biet)
+        val blockedChar = ScanFilterSettings.findBlockedChar(this, content)
+        if (blockedChar != null) {
+            if (content != lastBlockedContent) {
+                lastBlockedContent = content
+                toast("Mã có ký tự đặc biệt \"$blockedChar\" nên không xuất. Quét mã khác để tiếp tục.")
+            }
+            return 1000L
+        }
+        lastBlockedContent = null
+
+        // 2) Chua ket noi may tinh thi khong xuat ma (khong tinh vao gioi han, khong luu lich su)
+        if (!connected) {
+            toast("Chưa kết nối máy tính - chưa xuất mã.")
+            return 2000L
+        }
+
+        // 3) Gioi han quet trung lap: cung 1 ma xuat toi da N lan LIEN TIEP (quet ma KHAC thi dem lai)
+        val isSameAsLast = content == lastScanned
+        val duplicateLimit = ScanHistoryStore.getDuplicateLimit(this)
+        if (isSameAsLast && duplicateStreak >= duplicateLimit) {
+            if (!duplicateToastShown) {
+                toast("Đã đạt giới hạn quét lặp ($duplicateLimit lần) cho mã này. Quét mã khác để tiếp tục.")
+                duplicateToastShown = true
+            }
+            return 1000L
+        }
+        duplicateStreak = if (isSameAsLast) duplicateStreak + 1 else 1
+        lastScanned = content
+        duplicateToastShown = false
+
+        // 4) Dan vao o nhap ben duoi + gui sang may tinh NGAY (kem Enter)
+        textSync?.pasteScanned(content)
+        ScanHistoryStore.addEntry(this, content)
+        return 1500L
+    }
+
+    private fun scheduleRearm(delayMs: Long) {
+        rearmRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable { frameHandled.set(false) }
+        rearmRunnable = r
+        mainHandler.postDelayed(r, delayMs)
+    }
+
+    private fun toggleTorch() {
+        val cam = camera ?: return
+        if (!cam.cameraInfo.hasFlashUnit()) {
+            toast("Thiết bị không có đèn flash.")
+            return
+        }
+        torchOn = !torchOn
+        cam.cameraControl.enableTorch(torchOn)
+        btnTorch.text = if (torchOn) "💡" else "🔦"
+        btnTorch.setBackgroundResource(R.drawable.bg_scan_pill)
+        btnTorch.setTextColor(if (torchOn) Color.YELLOW else Color.WHITE)
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!userStopped) startScanner()
+    }
+
+    override fun onPause() {
+        // Roi man hinh (mo Cai dat, ra ngoai...) thi tra camera; quay lai se mo lai.
+        stopScanner(showPlaceholder = false)
+        super.onPause()
     }
 
     override fun onStart() {
         super.onStart()
-        statusListenerHandler.post(registerStatusListenerRunnable)
+        mainHandler.post(registerStatusListenerRunnable)
     }
 
     override fun onStop() {
         super.onStop()
-        statusListenerHandler.removeCallbacks(registerStatusListenerRunnable)
+        mainHandler.removeCallbacks(registerStatusListenerRunnable)
         CameraStreamService.instance?.removeConnectionStatusListener(connectionStatusListener)
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        stopScanner(showPlaceholder = false)
         textSync?.release()
         textSync = null
     }
@@ -142,12 +417,13 @@ class CameraActivity : AppCompatActivity() {
 
     companion object {
         private const val REQUEST_CODE_PERMISSIONS = 2001
+        private const val REQUEST_CODE_CAMERA = 2002
         const val PREFS_NAME = "home_camera"
-        /** Mã ghép nối CỐ ĐỊNH, dùng chung với app máy tính. */
+        /** Ma ghep noi CO DINH, dung chung voi app may tinh. */
         const val FIXED_ROOM_CODE = "BANHTHITUNG"
         const val KEY_FIXED_CODE = "fixed_room_code"
-        /** true khi phiên THỰC SỰ đang chạy — dùng bởi BootReceiver để tự khởi
-         *  động lại CameraStreamService sau khi reboot/cập nhật app. */
+        /** true khi phien THUC SU dang chay - dung boi BootReceiver de tu khoi
+         *  dong lai CameraStreamService sau khi reboot/cap nhat app. */
         const val KEY_SESSION_ACTIVE = "session_active"
         const val KEY_CONSENT_GIVEN = "consent_given"
     }

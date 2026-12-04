@@ -1,6 +1,7 @@
-> **Bản trong repo `in_code`:** app này đã được rút gọn chỉ còn **khung nhập chữ + nút Dán** (chữ gõ trên điện thoại
-> được gõ sang máy tính qua app "Nhận Nhập Liệu"). Đã bỏ camera/chụp ảnh/gửi ảnh, gửi/nhận tệp, nút trạng thái kết nối,
-> nút Xoá ô. Mã kết nối cố định: `BANHTHITUNG`. Phần mô tả bên dưới là của bản gốc (webcam) và không còn đúng.
+> **Bản trong repo `in_code`:** màn hình chính gồm **[nút Cài đặt] → [khung quét QR/mã vạch cố định] → [ô nhập + nút Dán]**.
+> Quét được mã thì dán vào ô nhập và gửi sang máy tính ngay (kèm Enter), như chức năng "quét + Enter" của app bàn phím `key`.
+> Cài đặt (nút phía trên khung quét): giới hạn quét trùng lặp, bộ lọc ký tự đặc biệt + ô loại trừ, lịch sử quét (xuất Excel, tự xoá).
+> Mã kết nối cố định: `BANHTHITUNG`. Phần mô tả bên dưới là của bản gốc (webcam) và không còn đúng.
 
 # QR Cam (QrtuxaCam) — biến điện thoại cũ thành webcam cho máy tính
 

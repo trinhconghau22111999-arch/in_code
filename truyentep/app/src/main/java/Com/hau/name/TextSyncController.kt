@@ -67,6 +67,14 @@ class TextSyncController(
         }
     }
 
+    /** Quet duoc ma: dan noi dung vao o nhap ngay sau chu dang co, roi them xuong dong (Enter)
+     *  de text watcher gui sang may tinh NGAY va tu lam trong o (giong phim Enter cua ban phim). */
+    fun pasteScanned(content: String) {
+        val merged = editInput.text.toString() + content + "\n"
+        editInput.setText(merged)
+        editInput.setSelection(merged.length)
+    }
+
     private fun pasteFromClipboard() {
         val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val text = try {
