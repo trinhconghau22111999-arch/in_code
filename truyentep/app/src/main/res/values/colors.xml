@@ -19,4 +19,8 @@
     <color name="sony_text">#FFFFFF</color>
     <color name="sony_text_dim">#A6A6AD</color>
     <color name="sony_text_faint">#6E6E75</color>
+
+    <!-- Nền xanh dương gaming: xanh điện (trên) -> xanh navy đậm (dưới) -->
+    <color name="gaming_blue_top">#0F4CFF</color>
+    <color name="gaming_blue_bottom">#061A5E</color>
 </resources>

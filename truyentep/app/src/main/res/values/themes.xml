@@ -9,9 +9,9 @@
         <item name="colorSurface">@color/sony_surface</item>
         <item name="colorOnSurface">@color/sony_text</item>
         <item name="android:colorBackground">@color/sony_black</item>
-        <item name="android:windowBackground">@color/sony_black</item>
-        <item name="android:statusBarColor">@color/sony_black</item>
-        <item name="android:navigationBarColor">@color/sony_black</item>
+        <item name="android:windowBackground">@drawable/bg_gaming_blue</item>
+        <item name="android:statusBarColor">@color/gaming_blue_top</item>
+        <item name="android:navigationBarColor">@color/gaming_blue_bottom</item>
         <item name="android:textColorPrimary">@color/sony_text</item>
         <item name="android:textColorSecondary">@color/sony_text_dim</item>
         <item name="android:fontFamily">sans-serif</item>
