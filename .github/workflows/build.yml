@@ -27,7 +27,7 @@ jobs:
       - name: Upload artifact (.exe)
         uses: actions/upload-artifact@v4
         with:
-          name: qr-remote-input-windows
+          name: nhan-nhap-lieu-windows
           path: desktop/dist/*.exe
 
   deploy-pages:

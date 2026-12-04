@@ -1,7 +1,7 @@
 {
-  "name": "qr-remote-input-browser",
+  "name": "nhan-nhap-lieu",
   "version": "1.0.0",
-  "description": "Trinh duyet desktop nhan du lieu QR tu dien thoai qua Firebase, go truc tiep vao vi tri con tro",
+  "description": "Nhan du lieu nhap tu dien thoai (go chu / quet QR) va go vao vi tri con tro cua BAT KY ung dung nao tren may tinh Windows",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -12,8 +12,8 @@
     "electron-builder": "^24.13.3"
   },
   "build": {
-    "appId": "com.h.qrremoteinput.v2",
-    "productName": "Trình Duyệt",
+    "appId": "com.h.nhannhaplieu",
+    "productName": "Nhận Nhập Liệu",
     "files": [
       "**/*",
       "!dist/**"
@@ -24,7 +24,8 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Nhận Nhập Liệu"
     }
   }
 }
