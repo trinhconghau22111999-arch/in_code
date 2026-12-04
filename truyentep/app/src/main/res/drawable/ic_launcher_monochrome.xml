@@ -1,14 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Lop don sac cho Themed icon (Android 13+): than may + o ngam, ong kinh khoet rong (evenOdd) -->
+<!-- Lớp đơn sắc cho Themed icon (Android 13+): ô bo góc, các ô QR khoét rỗng (evenOdd) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M44,37 L64,37 A2,2 0 0,1 66,39 L66,44 L78,44 A4,4 0 0,1 82,48 L82,72 A4,4 0 0,1 78,76 L36,76 A4,4 0 0,1 32,72 L32,48 A4,4 0 0,1 36,44 L42,44 L42,39 A2,2 0 0,1 44,37 Z
-                          M41,61 A13,13 0 1,0 67,61 A13,13 0 1,0 41,61 Z
-                          M46,61 A8,8 0 1,1 62,61 A8,8 0 1,1 46,61 Z" />
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M30,24 L78,24 A6,6 0 0,1 84,30 L84,78 A6,6 0 0,1 78,84 L30,84 A6,6 0 0,1 24,78 L24,30 A6,6 0 0,1 30,24 Z M26.5,26.5 h5 v5 h-5 z M26.5,31.5 h5 v5 h-5 z M26.5,36.5 h5 v5 h-5 z M26.5,41.5 h5 v5 h-5 z M26.5,46.5 h5 v5 h-5 z M26.5,51.5 h5 v5 h-5 z M26.5,56.5 h5 v5 h-5 z M26.5,61.5 h5 v5 h-5 z M26.5,66.5 h5 v5 h-5 z M26.5,71.5 h5 v5 h-5 z M26.5,76.5 h5 v5 h-5 z M31.5,26.5 h5 v5 h-5 z M31.5,46.5 h5 v5 h-5 z M31.5,56.5 h5 v5 h-5 z M31.5,76.5 h5 v5 h-5 z M36.5,26.5 h5 v5 h-5 z M36.5,36.5 h5 v5 h-5 z M36.5,46.5 h5 v5 h-5 z M36.5,51.5 h5 v5 h-5 z M36.5,56.5 h5 v5 h-5 z M36.5,66.5 h5 v5 h-5 z M36.5,76.5 h5 v5 h-5 z M41.5,26.5 h5 v5 h-5 z M41.5,46.5 h5 v5 h-5 z M41.5,56.5 h5 v5 h-5 z M41.5,76.5 h5 v5 h-5 z M46.5,26.5 h5 v5 h-5 z M46.5,31.5 h5 v5 h-5 z M46.5,36.5 h5 v5 h-5 z M46.5,41.5 h5 v5 h-5 z M46.5,46.5 h5 v5 h-5 z M46.5,51.5 h5 v5 h-5 z M46.5,56.5 h5 v5 h-5 z M46.5,61.5 h5 v5 h-5 z M46.5,66.5 h5 v5 h-5 z M46.5,71.5 h5 v5 h-5 z M46.5,76.5 h5 v5 h-5 z M51.5,26.5 h5 v5 h-5 z M51.5,36.5 h5 v5 h-5 z M51.5,46.5 h5 v5 h-5 z M51.5,56.5 h5 v5 h-5 z M51.5,66.5 h5 v5 h-5 z M51.5,76.5 h5 v5 h-5 z M56.5,26.5 h5 v5 h-5 z M56.5,31.5 h5 v5 h-5 z M56.5,36.5 h5 v5 h-5 z M56.5,41.5 h5 v5 h-5 z M56.5,46.5 h5 v5 h-5 z M56.5,51.5 h5 v5 h-5 z M56.5,61.5 h5 v5 h-5 z M56.5,66.5 h5 v5 h-5 z M56.5,71.5 h5 v5 h-5 z M61.5,26.5 h5 v5 h-5 z M61.5,46.5 h5 v5 h-5 z M61.5,56.5 h5 v5 h-5 z M66.5,26.5 h5 v5 h-5 z M66.5,36.5 h5 v5 h-5 z M66.5,46.5 h5 v5 h-5 z M66.5,51.5 h5 v5 h-5 z M66.5,56.5 h5 v5 h-5 z M66.5,61.5 h5 v5 h-5 z M71.5,26.5 h5 v5 h-5 z M71.5,46.5 h5 v5 h-5 z M71.5,66.5 h5 v5 h-5 z M71.5,71.5 h5 v5 h-5 z M76.5,26.5 h5 v5 h-5 z M76.5,31.5 h5 v5 h-5 z M76.5,36.5 h5 v5 h-5 z M76.5,41.5 h5 v5 h-5 z M76.5,46.5 h5 v5 h-5 z M76.5,51.5 h5 v5 h-5 z M76.5,56.5 h5 v5 h-5 z M76.5,61.5 h5 v5 h-5 z M76.5,66.5 h5 v5 h-5 z M76.5,71.5 h5 v5 h-5 z M76.5,76.5 h5 v5 h-5 z" />
 </vector>
