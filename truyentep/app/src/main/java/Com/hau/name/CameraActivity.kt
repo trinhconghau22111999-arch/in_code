@@ -336,6 +336,8 @@ class CameraActivity : AppCompatActivity() {
             }
             return 1000L
         }
+        val previousScanned = lastScanned
+        val previousStreak = duplicateStreak
         duplicateStreak = if (isSameAsLast) duplicateStreak + 1 else 1
         lastScanned = content
         duplicateToastShown = false
@@ -347,6 +349,11 @@ class CameraActivity : AppCompatActivity() {
                 addToScanList(content)
                 ScanHistoryStore.addEntry(this, content)
             } else {
+                // Gui that bai thi KHONG tinh vao gioi han quet lap, de quet lai duoc ngay.
+                if (lastScanned == content) {
+                    lastScanned = previousScanned
+                    duplicateStreak = previousStreak
+                }
                 toast("Chưa gửi được sang máy tính - hãy quét lại.")
             }
         }

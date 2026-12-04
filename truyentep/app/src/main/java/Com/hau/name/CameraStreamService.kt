@@ -74,7 +74,9 @@ class CameraStreamService : Service() {
     }
 
     private fun connectedViewerCount(): Int =
-        viewerConns.values.count { it.peerConnectionManager != null && it.reconnectAttempt == 0 }
+        // Chi tinh "da ket noi" khi THUC SU gui duoc (PeerConnection + DataChannel da mo),
+        // khong tinh luc moi tao kenh/dang dam phan - neu khong ma quet dau tien bi mat.
+        viewerConns.values.count { it.peerConnectionManager?.isReadyToSendFile() == true }
 
     private fun notifyStatusListeners() {
         val count = connectedViewerCount()
@@ -347,7 +349,9 @@ class CameraStreamService : Service() {
                 Log.d(TAG, "Mất kết nối WebRTC với máy xem ${conn.viewerId} — sẽ tự nối lại")
                 scheduleReconnectForViewer(code, conn)
                 }
-            }
+            },
+            // DataChannel thuong mo SAU khi PeerConnection bao CONNECTED -> cap nhat lai UI.
+            onChannelStateChanged = { handler.post { notifyStatusListeners() } }
         )
         pcmRef = pcm
         conn.peerConnectionManager = pcm

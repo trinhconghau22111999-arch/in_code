@@ -23,7 +23,16 @@ class ScanOutputController(private val output: TextView) {
     /** Gui ma (kem xuong dong = Enter) sang may tinh tren luong nen. [onResult] chay tren luong chinh. */
     fun send(content: String, onResult: (Boolean) -> Unit) {
         executor.execute {
-            val sent = CameraStreamService.instance?.sendTextEditToAllViewers(0, content + "\n") ?: 0
+            // Kenh dang chap chon (vua ket noi/noi lai) -> tu thu lai toi da ~3 giay.
+            var sent = 0
+            var attempt = 0
+            while (!released) {
+                sent = runCatching {
+                    CameraStreamService.instance?.sendTextEditToAllViewers(0, content + "\n") ?: 0
+                }.getOrDefault(0)
+                if (sent > 0 || ++attempt >= 20) break
+                try { Thread.sleep(150L) } catch (e: InterruptedException) { break }
+            }
             uiHandler.post { if (!released) onResult(sent > 0) }
         }
     }

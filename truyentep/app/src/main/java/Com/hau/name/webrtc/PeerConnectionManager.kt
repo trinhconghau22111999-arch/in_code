@@ -88,8 +88,11 @@ class PeerConnectionManager(
     /** Null trên Máy B (không cần render video của mình), non-null trên Máy A. */
     private val remoteSink: VideoSink? = null,
     private val onConnected: () -> Unit = {},
-    private val onDisconnected: () -> Unit = {}
+    private val onDisconnected: () -> Unit = {},
+    /** Goi khi DataChannel doi trang thai (mo/dong). Co the chay tren luong cua WebRTC. */
+    private val onChannelStateChanged: () -> Unit = {}
 ) {
+    @Volatile private var released = false
     private var peerConnection: PeerConnection? = null
     private var localVideoTrack: VideoTrack? = null
     private var remoteVideoTrack: VideoTrack? = null
@@ -98,7 +101,6 @@ class PeerConnectionManager(
     // NAY (May B - dien thoai) tao ra trong init(), bat ke isHost la gi, vi
     // dien thoai luon la ben CHU DONG gui tep/anh.
     private var dataChannel: DataChannel? = null
-    private var onDataChannelOpen: () -> Unit = {}
     /** Dung de sendFile() cho (Object.wait) toi khi onBufferedAmountChange() bao buffer da
      *  giam xuong duoi muc thap - xem BUFFERED_AMOUNT_*_WATERMARK o tren. */
     private val bufferedAmountLock = Object()
@@ -264,10 +266,11 @@ class PeerConnectionManager(
                 override fun onStateChange() {
                     Log.d(TAG, "DataChannel state: ${dataChannel?.state()}")
                     when (dataChannel?.state()) {
-                        DataChannel.State.OPEN -> { onDataChannelOpen(); startHeartbeat() }
+                        DataChannel.State.OPEN -> startHeartbeat()
                         DataChannel.State.CLOSING, DataChannel.State.CLOSED -> stopHeartbeat()
                         else -> {}
                     }
+                    onChannelStateChanged()
                 }
                 override fun onMessage(buffer: DataChannel.Buffer) {
                     handleIncomingDataChannelMessage(buffer)
@@ -373,6 +376,7 @@ class PeerConnectionManager(
 
     /** true neu ca PeerConnection va DataChannel deu dang san sang de gui tep. */
     fun isReadyToSendFile(): Boolean {
+        if (released) return false
         return peerConnection?.connectionState() == PeerConnection.PeerConnectionState.CONNECTED &&
             dataChannel?.state() == DataChannel.State.OPEN
     }
@@ -401,6 +405,7 @@ class PeerConnectionManager(
     }
 
     fun release() {
+        released = true
         cancelDisconnectGrace()
         stopHeartbeat()
         localVideoTrack?.dispose()
