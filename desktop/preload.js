@@ -10,7 +10,8 @@ contextBridge.exposeInMainWorld('typerBridge', {
   setEnabled: (on) => ipcRenderer.send('typing:set-enabled', !!on),
   test: () => ipcRenderer.invoke('typing:test'),
   setAutostart: (on) => ipcRenderer.send('app:set-autostart', !!on),
-  hideWindow: () => ipcRenderer.send('app:hide-window')
+  hideWindow: () => ipcRenderer.send('app:hide-window'),
+  setConnState: (s) => ipcRenderer.send('app:conn-state', String(s))
 });
 
 // Kho lưu cục bộ (trạng thái kết nối đã lưu) - ghi file thật qua main.js.

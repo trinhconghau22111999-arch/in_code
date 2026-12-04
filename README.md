@@ -11,8 +11,8 @@
 ## Cách dùng
 
 1. Cài file `.exe` (tab **Actions** → lượt chạy mới nhất → *Artifacts* → `nhan-nhap-lieu-windows`).
-2. Mở app: tự kết nối bằng mã `BANHTHITUNG` (bấm **Ngắt** nếu muốn dừng).
+2. Mở app: **không hiện cửa sổ**, chỉ có biểu tượng nhỏ ở khay hệ thống (góc dưới bên phải). App tự kết nối bằng mã `BANHTHITUNG`; khi kết nối được, biểu tượng **chớp** vài lần.
 3. Click vào ô cần nhập ở bất kỳ ứng dụng nào, rồi gõ trên điện thoại.
-4. Đóng cửa sổ chỉ **ẩn xuống khay hệ thống**; thoát hẳn: chuột phải biểu tượng ở khay → *Thoát*.
+4. Chuột phải biểu tượng ở khay: xem trạng thái, bật/tắt gõ, tự chạy khi mở Windows, *Thoát*.
 
 > Windows không cho app thường gõ vào cửa sổ đang chạy bằng quyền Quản trị. Muốn gõ vào các cửa sổ đó, hãy mở app bằng quyền Quản trị.

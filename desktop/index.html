@@ -282,6 +282,8 @@
     }
 
     list.appendChild(card);
+    // Báo trạng thái cho biểu tượng ở khay hệ thống (chớp khi kết nối)
+    try { window.typerBridge.setConnState(slot.connected && !lost ? 'connected' : ((lost || slot.roomCode) ? 'connecting' : 'off')); } catch (e) {}
   }
 
   renderCamSlotList();

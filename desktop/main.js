@@ -68,6 +68,7 @@ ipcMain.handle('typing:get-state', () => ({
 ipcMain.on('typing:set-enabled', (e, enabled) => {
   typingEnabled = !!enabled;
   try { ensureDirSafe(APP_DATA_DIR); writeLocalStoreValue('typing-settings', { enabled: typingEnabled }); } catch (err) {}
+  updateTray();
 });
 // Chỉ gõ `ins` (không còn xoá lùi).
 ipcMain.on('typing:edit', (e, { del, ins }) => {
@@ -90,26 +91,23 @@ ipcMain.on('app:hide-window', (e) => {
 });
 
 
-// ====== Cửa sổ + khay hệ thống ======
+// ====== Chạy ngầm: không hiện cửa sổ, chỉ có biểu tượng nhỏ ở khay hệ thống ======
+// Cửa sổ vẫn được tạo nhưng ẨN HOÀN TOÀN (chỉ để chạy phần kết nối điện thoại).
+// Biểu tượng khay CHỚP vài lần mỗi khi kết nối được với điện thoại.
 let mainWindow = null;
 let tray = null;
 let quitting = false;
+let connState = 'off'; // 'off' | 'connecting' | 'connected'
+let blinkTimer = null;
 const ICON_PATH = path.join(__dirname, 'build', 'icon.ico');
-
-function showWindow() {
-  if (!mainWindow) return;
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
-}
+let trayImg = null;
+const emptyImg = nativeImage.createEmpty();
 
 function createWindow() {
   mainWindow = new BrowserWindow({
+    show: false,
     width: 440,
     height: 700,
-    minWidth: 380,
-    minHeight: 520,
-    resizable: true,
     icon: ICON_PATH,
     autoHideMenuBar: true,
     title: 'Nhận Nhập Liệu',
@@ -118,17 +116,13 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
-      // Cửa sổ ẩn/thu nhỏ vẫn phải nhận dữ liệu đều đặn, không bị Chromium làm chậm.
+      // Cửa sổ ẩn vẫn phải nhận dữ liệu đều đặn, không bị Chromium làm chậm.
       backgroundThrottling: false,
       preload: path.join(__dirname, 'preload.js')
     }
   });
   mainWindow.loadFile('index.html');
-  // Đóng cửa sổ = ẩn xuống khay, app vẫn chạy nền để nhận chữ từ điện thoại.
-  mainWindow.on('close', (e) => {
-    if (!quitting) { e.preventDefault(); mainWindow.hide(); }
-  });
-  // Không mở trang web nào trong app này: link (nếu có) mở bằng trình duyệt của máy.
+  mainWindow.on('close', (e) => { if (!quitting) { e.preventDefault(); mainWindow.hide(); } });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -138,21 +132,58 @@ function createWindow() {
   });
 }
 
+function connLabel() {
+  return connState === 'connected' ? 'Đã kết nối điện thoại'
+       : connState === 'connecting' ? 'Đang kết nối...'
+       : 'Chưa kết nối';
+}
+
+function updateTray() {
+  if (!tray) return;
+  tray.setToolTip('Nhận Nhập Liệu - ' + connLabel());
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: connLabel(), enabled: false },
+    { type: 'separator' },
+    { label: 'Cho phép gõ vào ô đang chọn', type: 'checkbox', checked: typingEnabled,
+      click: (item) => {
+        typingEnabled = item.checked;
+        try { ensureDirSafe(APP_DATA_DIR); writeLocalStoreValue('typing-settings', { enabled: typingEnabled }); } catch (err) {}
+      } },
+    { label: 'Tự chạy khi mở Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
+      click: (item) => { try { app.setLoginItemSettings({ openAtLogin: item.checked }); } catch (err) {} } },
+    { type: 'separator' },
+    { label: 'Thoát', click: () => { quitting = true; app.quit(); } }
+  ]));
+}
+
+// Chớp biểu tượng khay `times` lần (ẩn/hiện xen kẽ).
+function blinkTray(times) {
+  if (!tray || !trayImg) return;
+  clearInterval(blinkTimer);
+  let n = 0;
+  blinkTimer = setInterval(() => {
+    n++;
+    tray.setImage(n % 2 ? emptyImg : trayImg);
+    if (n >= times * 2) { clearInterval(blinkTimer); tray.setImage(trayImg); }
+  }, 350);
+}
+
+ipcMain.on('app:conn-state', (e, state) => {
+  if (!['off', 'connecting', 'connected'].includes(state) || state === connState) return;
+  connState = state;
+  updateTray();
+  if (state === 'connected') blinkTray(5);
+});
+
 function createTray() {
   try {
     const img = nativeImage.createFromPath(ICON_PATH);
-    tray = new Tray(img.isEmpty() ? nativeImage.createEmpty() : img);
-    tray.setToolTip('Nhận Nhập Liệu - đang chạy nền');
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Mở cửa sổ', click: showWindow },
-      { type: 'separator' },
-      { label: 'Thoát', click: () => { quitting = true; app.quit(); } }
-    ]));
-    tray.on('click', showWindow);
-  } catch (err) { /* không có khay thì thôi, vẫn dùng cửa sổ bình thường */ }
+    trayImg = img.isEmpty() ? nativeImage.createEmpty() : img;
+    tray = new Tray(trayImg);
+    updateTray();
+  } catch (err) { /* không có khay thì thôi */ }
 }
 
-app.on('second-instance', () => showWindow());
 app.on('before-quit', () => { quitting = true; typer.stop(); });
 
 app.whenReady().then(() => {
@@ -163,5 +194,5 @@ app.whenReady().then(() => {
   createTray();
 });
 
-// Có tray thì không thoát khi đóng cửa sổ; không có tray thì thoát như app thường.
+// Luôn chạy nền: đóng hết cửa sổ cũng không thoát (chỉ thoát bằng menu khay).
 app.on('window-all-closed', () => { if (!tray && process.platform !== 'darwin') app.quit(); });
