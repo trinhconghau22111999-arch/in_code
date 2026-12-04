@@ -1,6 +1,6 @@
 {
   "name": "nhan-nhap-lieu",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Nhan du lieu nhap tu dien thoai (go chu) va go vao vi tri con tro cua BAT KY ung dung nao tren may tinh Windows",
   "main": "main.js",
   "scripts": {
@@ -12,8 +12,8 @@
     "electron-builder": "^24.13.3"
   },
   "build": {
-    "appId": "com.h.nhannhaplieu",
-    "productName": "Nhận Nhập Liệu",
+    "appId": "com.hau.nhannhaplieu.rieng",
+    "productName": "Nhận Nhập Liệu Riêng",
     "files": [
       "**/*",
       "!dist/**"
@@ -25,7 +25,7 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "Nhận Nhập Liệu"
+      "shortcutName": "Nhận Nhập Liệu Riêng"
     }
   }
 }

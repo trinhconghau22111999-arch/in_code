@@ -10,13 +10,12 @@ android {
 
     defaultConfig {
         // ID MOI (khac "qr.truyentep" cu) -> Android coi la 1 app hoan toan moi.
-        applicationId = "com.hau.truyentep"
+        applicationId = "com.hau.nhapnhaplieu.rieng"
         minSdk = 24
         targetSdk = 34
-        // versionCode tang dan theo so lan build tren GitHub Actions -> ban sau luon
-        // cao hon ban truoc, cai de len duoc (cap nhat) ma khong can go app cu.
+        // Danh so lai tu dau: versionCode = so lan chay workflow (bat dau tu 1).
         val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionCode = 100 + runNumber
+        versionCode = runNumber
         versionName = "1.0.$runNumber"
     }
 
@@ -29,7 +28,7 @@ android {
             create("fixed") {
                 storeFile = ksFile
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = "truyentep"
+                keyAlias = "nhapnhaplieu-rieng"
                 keyPassword = System.getenv("KEYSTORE_PASSWORD")
             }
         }
