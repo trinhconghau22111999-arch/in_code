@@ -20,7 +20,7 @@
 ## App thứ 2: `truyentep/` (Android, trên điện thoại)
 
 Bản sao của app `truyentep` (repo `trinhconghau22111999-arch/truyentep`, repo gốc không bị thay đổi) đặt trong thư mục
-`truyentep/` và **đã rút gọn**: màn hình chính có **khung quét QR/mã vạch cố định + ô nhập + nút Dán** (quét xong tự dán và gửi sang máy tính). Chữ gõ trên điện thoại được gõ
+`truyentep/` và **đã rút gọn**: màn hình chính có **khung quét QR/mã vạch cố định + ô hiển thị mã vừa quét (chỉ đọc)**. Mở app là bật camera, thoát là tắt; quét xong mã được gửi sang máy tính ngay. Chữ gõ trên điện thoại được gõ
 sang máy tính qua app "Nhận Nhập Liệu" (mã kết nối cố định `BANHTHITUNG`).
 
 Đã bỏ: camera/chụp ảnh/gửi ảnh, gửi/nhận tệp, nút trạng thái kết nối và số kết nối (1/4), nút Xoá ô.

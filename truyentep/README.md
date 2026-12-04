@@ -1,5 +1,5 @@
 > **Bản trong repo `in_code`:** màn hình chính gồm **[nút Cài đặt] → [khung quét QR/mã vạch cố định] → [ô nhập + nút Dán]**.
-> Quét được mã thì dán vào ô nhập và gửi sang máy tính ngay (kèm Enter), như chức năng "quét + Enter" của app bàn phím `key`.
+> Quét được mã thì gửi sang máy tính ngay (kèm Enter) và hiện mã lên ô, như chức năng "quét + Enter" của app bàn phím `key`.
 > Cài đặt (nút phía trên khung quét): giới hạn quét trùng lặp, bộ lọc ký tự đặc biệt + ô loại trừ, lịch sử quét (xuất Excel, tự xoá).
 > Mã kết nối cố định: `BANHTHITUNG`. Phần mô tả bên dưới là của bản gốc (webcam) và không còn đúng.
 

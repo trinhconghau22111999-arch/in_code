@@ -11,8 +11,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
-import android.widget.Button
-import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -34,20 +32,20 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * MAN HINH CHINH cua app: [nut Cai dat] -> [khung quet CO DINH] -> [o nhap + nut Dan].
+ * MAN HINH CHINH: [nut Cai dat] -> [khung quet CO DINH] -> [o hien ma vua quet (chi doc)].
  *
- * - Khung quet nam co dinh tren man hinh (khong noi, khong keo). Quet duoc ma QR/vach thi
- *   DAN noi dung vao o nhap ngay ben duoi va GUI luon sang may tinh (kem Enter), giong
- *   chuc nang "quet + Enter" cua app ban phim "key".
- * - Loc ky tu dac biet va gioi han quet trung lap lay tu man hinh Cai dat (ScanSettingsActivity).
- * - Chua ket noi may tinh thi khong xuat ma (bao 1 lan), o nhap van bi khoa nhu cu.
+ * - Mo app la BAT camera quet; thoat app (roi man hinh) la TAT camera. Khong co nut Huy.
+ * - Quet duoc ma QR/vach thi gui NGAY sang may tinh (kem Enter) va hien ma len o chi doc.
+ * - Khong nhap tay: chi nhan noi dung tu viec quet.
+ * - Loc ky tu dac biet, gioi han quet trung lap, lich su: lay tu man Cai dat (ScanSettingsActivity).
+ * - Chua ket noi may tinh thi khong gui ma (bao 1 lan).
  *
- * Luong ghép noi (giu nguyen): xin quyen THONG BAO -> ghi ma CO DINH [FIXED_ROOM_CODE] -> bat
+ * Luong ghep noi (giu nguyen): xin quyen THONG BAO -> ghi ma CO DINH [FIXED_ROOM_CODE] -> bat
  * CameraStreamService (giu ket noi voi may tinh). Bam Back = thoat han + ngat ket noi.
  */
 class CameraActivity : AppCompatActivity() {
 
-    private var textSync: TextSyncController? = null
+    private lateinit var scanOutput: ScanOutputController
     private var started = false
     private var connected = false
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -56,14 +54,11 @@ class CameraActivity : AppCompatActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var scanPlaceholder: TextView
     private lateinit var btnTorch: TextView
-    private lateinit var btnCancelScan: TextView
     private var cameraProvider: ProcessCameraProvider? = null
     private var camera: Camera? = null
     private var scanExecutor: ExecutorService? = null
     private var barcodeScanner: BarcodeScanner? = null
     private var scanning = false
-    /** true khi nguoi dung bam Huy: khong tu mo lai camera khi quay lai man hinh cho toi khi bam "quet lai". */
-    private var userStopped = false
     private var torchOn = false
     /** true = dang "nghi" sau khi xu ly 1 ma: bo qua moi khung toi cho toi khi het nghi. */
     private val frameHandled = AtomicBoolean(false)
@@ -77,7 +72,7 @@ class CameraActivity : AppCompatActivity() {
         override fun onConnectionStatusChanged(connectedCount: Int, maxViewers: Int) {
             runOnUiThread {
                 connected = connectedCount > 0
-                textSync?.setConnected(connected)
+                scanOutput.setConnected(connected)
             }
         }
     }
@@ -98,32 +93,19 @@ class CameraActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_camera)
-        textSync = TextSyncController(
-            this,
-            findViewById<EditText>(R.id.edit_input),
-            findViewById<Button>(R.id.btn_paste)
-        )
-        textSync?.setConnected(false)
+        scanOutput = ScanOutputController(findViewById(R.id.scan_output))
+        scanOutput.setConnected(false)
 
         previewView = findViewById(R.id.preview)
         // TextureView de bo goc khung quet (SurfaceView khong bi cat theo outline)
         previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         scanPlaceholder = findViewById(R.id.scan_placeholder)
         btnTorch = findViewById(R.id.btn_torch)
-        btnCancelScan = findViewById(R.id.btn_cancel_scan)
 
         findViewById<TextView>(R.id.btn_settings).setOnClickListener {
             startActivity(Intent(this, ScanSettingsActivity::class.java))
         }
         btnTorch.setOnClickListener { toggleTorch() }
-        btnCancelScan.setOnClickListener {
-            userStopped = true
-            stopScanner(showPlaceholder = true)
-        }
-        scanPlaceholder.setOnClickListener {
-            userStopped = false
-            startScanner()
-        }
 
         requestNotificationPermissionThenStart()
     }
@@ -190,10 +172,10 @@ class CameraActivity : AppCompatActivity() {
         }
     }
 
-    // ============================== KHUNG QUET (CO DINH) ==============================
+    // ============================== KHUNG QUET ==============================
 
     private fun startScanner() {
-        if (scanning || userStopped) return
+        if (scanning) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
             != PackageManager.PERMISSION_GRANTED
         ) return
@@ -222,13 +204,13 @@ class CameraActivity : AppCompatActivity() {
                 camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
             } catch (e: Exception) {
                 Toast.makeText(this, "Không mở được camera: ${e.message}", Toast.LENGTH_SHORT).show()
-                stopScanner(showPlaceholder = true)
+                stopScanner()
             }
         }, ContextCompat.getMainExecutor(this))
     }
 
     /** Tat camera + ML Kit + go trang thai nghi. An toan khi goi nhieu lan. */
-    private fun stopScanner(showPlaceholder: Boolean) {
+    private fun stopScanner() {
         if (scanning) {
             scanning = false
             rearmRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -244,19 +226,13 @@ class CameraActivity : AppCompatActivity() {
             scanExecutor?.shutdown()
             scanExecutor = null
         }
-        setFrameState(running = false, showPlaceholder = showPlaceholder)
+        setFrameState(running = false)
     }
 
-    private fun setFrameState(running: Boolean, showPlaceholder: Boolean = true) {
+    private fun setFrameState(running: Boolean) {
         previewView.visibility = if (running) View.VISIBLE else View.INVISIBLE
         scanPlaceholder.visibility = if (running) View.GONE else View.VISIBLE
-        scanPlaceholder.text = if (showPlaceholder && userStopped) {
-            "Đã tắt quét.\nBấm vào đây để quét lại"
-        } else {
-            "Đang mở camera…"
-        }
         btnTorch.visibility = if (running) View.VISIBLE else View.GONE
-        btnCancelScan.visibility = if (running) View.VISIBLE else View.GONE
     }
 
     /** Chay lien tuc tren luong nen - LUON dong imageProxy (ke ca khi loi), neu khong camera se "tac". */
@@ -322,7 +298,7 @@ class CameraActivity : AppCompatActivity() {
         }
         lastBlockedContent = null
 
-        // 2) Chua ket noi may tinh thi khong xuat ma (khong tinh vao gioi han, khong luu lich su)
+        // 2) Chua ket noi may tinh thi khong gui ma
         if (!connected) {
             toast("Chưa kết nối máy tính - chưa xuất mã.")
             return 2000L
@@ -342,9 +318,15 @@ class CameraActivity : AppCompatActivity() {
         lastScanned = content
         duplicateToastShown = false
 
-        // 4) Dan vao o nhap ben duoi + gui sang may tinh NGAY (kem Enter)
-        textSync?.pasteScanned(content)
-        ScanHistoryStore.addEntry(this, content)
+        // 4) Gui sang may tinh ngay (kem Enter); thanh cong thi hien ma len o va luu lich su
+        scanOutput.send(content) { ok ->
+            if (ok) {
+                scanOutput.show(content)
+                ScanHistoryStore.addEntry(this, content)
+            } else {
+                toast("Chưa gửi được sang máy tính - hãy quét lại.")
+            }
+        }
         return 1500L
     }
 
@@ -364,7 +346,6 @@ class CameraActivity : AppCompatActivity() {
         torchOn = !torchOn
         cam.cameraControl.enableTorch(torchOn)
         btnTorch.text = if (torchOn) "💡" else "🔦"
-        btnTorch.setBackgroundResource(R.drawable.bg_scan_pill)
         btnTorch.setTextColor(if (torchOn) Color.YELLOW else Color.WHITE)
     }
 
@@ -372,14 +353,14 @@ class CameraActivity : AppCompatActivity() {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
+    // Mo app = bat camera; roi app (thoat, mo man khac) = tat camera.
     override fun onResume() {
         super.onResume()
-        if (!userStopped) startScanner()
+        startScanner()
     }
 
     override fun onPause() {
-        // Roi man hinh (mo Cai dat, ra ngoai...) thi tra camera; quay lai se mo lai.
-        stopScanner(showPlaceholder = false)
+        stopScanner()
         super.onPause()
     }
 
@@ -396,9 +377,8 @@ class CameraActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        stopScanner(showPlaceholder = false)
-        textSync?.release()
-        textSync = null
+        stopScanner()
+        scanOutput.release()
     }
 
     /** Bam Back = THOAT HAN app + NGAT KET NOI (dung dong bo, truoc khi finishAffinity). */
