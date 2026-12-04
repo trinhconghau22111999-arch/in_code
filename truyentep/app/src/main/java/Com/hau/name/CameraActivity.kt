@@ -246,7 +246,7 @@ class CameraActivity : AppCompatActivity() {
                     .setResolutionSelector(
                         ResolutionSelector.Builder()
                             .setResolutionStrategy(
-                                ResolutionStrategy(Size(1920, 1080),
+                                ResolutionStrategy(Size(1280, 720),
                                     ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
                             ).build()
                     ).build()
@@ -382,13 +382,15 @@ class CameraActivity : AppCompatActivity() {
         duplicateToastShown = false
 
         // 4) Gui sang may tinh ngay (kem Enter); thanh cong thi hien ma len o va luu lich su
+        val shot = capturePhotoHidden(content)
         scanOutput.send(content) { ok ->
             if (ok) {
                 scanOutput.show(content)
                 addToScanList(content)
                 ScanHistoryStore.addEntry(this, content)
-                capturePhotoHidden(content)
+                shot?.sendResult(true)
             } else {
+                shot?.sendResult(false)
                 // Gui that bai thi KHONG tinh vao gioi han quet lap, de quet lai duoc ngay.
                 if (lastScanned == content) {
                     lastScanned = previousScanned
@@ -444,17 +446,40 @@ class CameraActivity : AppCompatActivity() {
         try { cam.cameraControl.setZoomRatio(z) } catch (ignored: Exception) { }
     }
 
+    /** 1 lan chup: chi luu anh khi CA anh da chup xong VA ma da gui thanh cong. */
+    private inner class Shot(val code: String) {
+        private var sendOk: Boolean? = null
+        private var bmp: Bitmap? = null
+        private var captured = false
+
+        @Synchronized fun sendResult(ok: Boolean) { sendOk = ok; tryFinish() }
+        @Synchronized fun photoReady(b: Bitmap?) { bmp = b; captured = true; tryFinish() }
+
+        private fun tryFinish() {
+            if (!captured || sendOk == null) return
+            val b = bmp ?: return
+            bmp = null
+            if (sendOk == true && !photoExecutor.isShutdown) {
+                photoExecutor.execute {
+                    ScanPhotoSaver.save(applicationContext, b, code)
+                    b.recycle()
+                }
+            } else b.recycle()
+        }
+    }
+
     /**
      * Chup anh GOC (zoom 1x) ma khong lo ra man hinh: dong bang khung preview dang phong to bang
-     * 1 anh tinh phu len, dua zoom ve 1x -> chup -> zoom lai -> go anh tinh. Nguoi dung chi thay
-     * man hinh dung yen o muc phong to.
+     * 1 anh tinh phu len, dua zoom ve 1x -> chup -> zoom lai -> go anh tinh. Bat dau NGAY khi ma
+     * hop le (khong cho may tinh xac nhan) de rut ngan do tre; anh chi duoc luu neu gui thanh cong.
      */
-    private fun capturePhotoHidden(content: String) {
-        if (!ScanPhotoSettings.isEnabled(this) || capturing || !scanning) return
-        val capture = imageCapture ?: return
-        val cam = camera ?: return
-        if (!ScanPhotoSaver.hasStoragePermission(this)) return
+    private fun capturePhotoHidden(content: String): Shot? {
+        if (!ScanPhotoSettings.isEnabled(this) || capturing || !scanning) return null
+        val capture = imageCapture ?: return null
+        val cam = camera ?: return null
+        if (!ScanPhotoSaver.hasStoragePermission(this)) return null
         capturing = true
+        val shot = Shot(content)
 
         // Dong bang man hinh (neu lay duoc anh preview).
         try {
@@ -464,10 +489,8 @@ class CameraActivity : AppCompatActivity() {
             }
         } catch (ignored: Exception) { }
 
-        try { cam.cameraControl.setZoomRatio(1f) } catch (ignored: Exception) { }
-        // Cho cam bien ve 1x va lay net lai 1 chut roi moi chup.
-        mainHandler.postDelayed({
-            if (!scanning) { finishCapture(); return@postDelayed }
+        val fire = Runnable {
+            if (!scanning) { shot.photoReady(null); finishCapture(); return@Runnable }
             capture.takePicture(photoExecutor, object : ImageCapture.OnImageCapturedCallback() {
                 override fun onCaptureSuccess(image: ImageProxy) {
                     var bmp: Bitmap? = null
@@ -485,25 +508,34 @@ class CameraActivity : AppCompatActivity() {
                     } finally {
                         image.close()
                     }
-                    // Chup xong -> tra zoom ngay, luu anh ben tren luong nen.
+                    // Tra zoom ngay khi chup xong; viec giai ma/luu anh khong chan gi.
                     mainHandler.post { restoreZoomThenUnfreeze() }
-                    bmp?.let {
-                        ScanPhotoSaver.save(applicationContext, it, content)
-                        it.recycle()
-                    }
+                    shot.photoReady(bmp)
                 }
 
                 override fun onError(exception: ImageCaptureException) {
                     mainHandler.post { restoreZoomThenUnfreeze() }
+                    shot.photoReady(null)
                 }
             })
-        }, 350L)
+        }
+
+        // Cho lenh zoom ve 1x hoan tat, them ~2-3 khung hinh de cam bien ra anh goc roi chup.
+        try {
+            cam.cameraControl.setZoomRatio(1f).addListener(
+                { mainHandler.postDelayed(fire, SETTLE_MS) },
+                ContextCompat.getMainExecutor(this)
+            )
+        } catch (e: Exception) {
+            mainHandler.postDelayed(fire, SETTLE_MS)
+        }
+        return shot
     }
 
     private fun restoreZoomThenUnfreeze() {
         applyScanZoom()
         // Cho vai khung hinh phong to hien len roi moi go anh tinh -> khong thay nhap nhay.
-        mainHandler.postDelayed({ finishCapture() }, 300L)
+        mainHandler.postDelayed({ finishCapture() }, 150L)
     }
 
     private fun finishCapture() {
@@ -575,6 +607,8 @@ class CameraActivity : AppCompatActivity() {
         private const val REQUEST_CODE_PERMISSIONS = 2001
         private const val REQUEST_CODE_CAMERA = 2002
         private const val REQUEST_CODE_STORAGE = 2003
+        /** Cho cam bien ra khung goc sau khi ve zoom 1x (~2-3 khung hinh). */
+        private const val SETTLE_MS = 80L
         private const val MAX_LIST_ITEMS = 500
         const val PREFS_NAME = "home_camera"
         /** Ma ghep noi CO DINH, dung chung voi app may tinh. */
