@@ -334,8 +334,6 @@ class CameraActivity : AppCompatActivity() {
         if (content == lastSeenContent && now - lastSeenAt < SAME_CODE_COOLDOWN_MS) return
         lastSeenContent = content
         lastSeenAt = now
-        // Quet thanh cong -> rung/bip NGAY, khong can biet co gui duoc sang may tinh hay khong.
-        scanFeedback.onScanSuccess()
         try {
             onScanned(content)
         } catch (e: Exception) {
@@ -356,8 +354,12 @@ class CameraActivity : AppCompatActivity() {
         }
         lastBlockedContent = null
 
+        // Tu day ma duoc coi la quet thanh cong -> rung/bip NGAY, khong can biet co gui duoc sang may tinh hay khong.
+        // (Ma bi bo loc ky tu dac biet chan o tren, hoac vuot gioi han quet lap o duoi, thi KHONG rung/bip.)
+
         // 2) Chua ket noi may tinh thi khong gui ma
         if (!connected) {
+            scanFeedback.onScanSuccess()
             val now = SystemClock.elapsedRealtime()
             if (now - lastNotConnectedToastAt >= NOT_CONNECTED_TOAST_GAP_MS) {
                 lastNotConnectedToastAt = now
@@ -376,6 +378,7 @@ class CameraActivity : AppCompatActivity() {
             }
             return
         }
+        scanFeedback.onScanSuccess()
         val previousScanned = lastScanned
         val previousStreak = duplicateStreak
         duplicateStreak = if (isSameAsLast) duplicateStreak + 1 else 1

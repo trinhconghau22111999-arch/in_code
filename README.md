@@ -30,7 +30,7 @@ Quét xong mã được gửi sang máy tính ngay (kèm Enter), mã kết nối
 - Cài đặt (nút phía trên khung quét): giới hạn quét trùng lặp, bộ lọc ký tự đặc biệt + ô loại trừ, lịch sử quét
   (xuất Excel, tự xoá), chụp ảnh mỗi khi quét (**mặc định tắt**),
   **rung** và **tiếng bíp** khi quét thành công (mỗi thứ 1 thanh kéo 0–100%, kéo về 0 = tắt; mặc định 50%;
-  rung/bíp ngay khi đọc được mã, không chờ gửi sang máy tính).
+  rung/bíp ngay khi đọc được mã, không chờ gửi sang máy tính; mã bị bộ lọc ký tự đặc biệt chặn hoặc vượt giới hạn quét lặp thì im lặng).
 
 Workflow `.github/workflows/build-apps.yml` build cả 2 app (tab **Actions** → *Artifacts* → `Windows-installer-*` và
 `Android-APK-*`). Android cần 2 GitHub Secrets trong repo `in_code`: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`
