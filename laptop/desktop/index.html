@@ -147,6 +147,14 @@
     presentRef.set(true);
     setConn('connecting', 'Đang chờ điện thoại...');
     hostGenRef = viewerRef.child('hostGeneration');
+    // Điện thoại ngắt sẽ XOÁ cả nhánh viewers của phòng (markRoomEnded). Nếu nhánh của máy này bị xoá,
+    // tự ghi lại "present" để điện thoại thấy máy tính và kết nối lại được.
+    viewerRef.on('value', (snap) => {
+      if (snap.exists()) return;
+      const p = viewerRef.child('present');
+      p.onDisconnect().remove();
+      p.set(true);
+    });
     hostGenCb = hostGenRef.on('value', (snap) => onHostGen(snap.val()));
   }
 
