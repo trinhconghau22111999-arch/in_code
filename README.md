@@ -23,8 +23,8 @@ Bản sao của app `truyentep` (repo `trinhconghau22111999-arch/truyentep`, rep
 `truyentep/` và **đã rút gọn**: màn hình chính có **khung quét QR/mã vạch cố định + ô hiển thị mã vừa quét (chỉ đọc)**.
 Quét xong mã được gửi sang máy tính ngay (kèm Enter), mã kết nối cố định `BANHTHITUNG`.
 
-- **Không chạy nền:** mở app là bật camera và kết nối máy tính; thoát / bấm Home / tắt màn hình là dừng hẳn
-  (không còn thông báo, wake lock, tự chạy khi mở máy).
+- **Kết nối chạy nền (như bản cũ):** dịch vụ giữ kết nối sẵn với máy tính (có thông báo "Kết thúc", giữ CPU thức, tự bật lại sau khi mở máy),
+  nên mở app ra là đã kết nối liền. Camera quét chỉ bật khi app đang hiện. Thoát hẳn: bấm Back, bấm "Kết thúc" ở thông báo, hoặc vuốt app khỏi đa nhiệm.
 - **Quét nhanh:** mã khác quét ngay không phải chờ (chỉ cùng 1 mã mới chờ ~0,8 giây), ảnh phân tích 1280×720,
   chỉ dò QR + mã vạch 1D (Code 128/39/93, Codabar, ITF, EAN-8/13, UPC-A/E).
 - Cài đặt (nút phía trên khung quét): giới hạn quét trùng lặp, bộ lọc ký tự đặc biệt + ô loại trừ, lịch sử quét

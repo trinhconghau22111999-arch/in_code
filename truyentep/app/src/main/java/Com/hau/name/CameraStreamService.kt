@@ -1,11 +1,18 @@
 package Com.hau.name
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
+import androidx.core.app.NotificationCompat
 import Com.hau.name.webrtc.PeerConnectionManager
 import Com.hau.name.webrtc.SignalingClient
 import com.google.firebase.database.ChildEventListener
@@ -30,9 +37,10 @@ private class ViewerConn(val viewerId: String) {
 }
 
 /**
- * Dịch vụ giữ kết nối với máy tính để gửi chữ quét được. KHÔNG chạy nền: không phải foreground
- * service, không giữ wake lock, không tự khởi động lại. CameraActivity bật nó khi mở app, và
- * App.kt dừng nó ngay khi app không còn hiện trên màn hình.
+ * Dịch vụ giữ kết nối với máy tính để gửi chữ quét được. CHẠY NỀN như bản trước: là foreground
+ * service (có thông báo "Kết thúc"), giữ wake lock để CPU không ngủ, tự bật lại khi hệ thống
+ * khởi động lại dịch vụ hoặc sau khi mở máy (BootReceiver). Nhờ vậy mở app ra là đã kết nối sẵn.
+ * Dừng hẳn khi: bấm Back trong app, bấm "Kết thúc" ở thông báo, hoặc vuốt app khỏi đa nhiệm.
  *
  * Theo dõi danh sách máy tính (rooms/{code}/viewers) trên Firebase — mỗi máy tính xuất hiện được
  * cấp 1 PeerConnection RIÊNG (chỉ có DataChannel), tối đa [MAX_VIEWERS]. Một máy tính rớt mạng
@@ -72,6 +80,7 @@ class CameraStreamService : Service() {
 
     private var peerFactory: org.webrtc.PeerConnectionFactory? = null
     private var roomCode: String? = null
+    private var wakeLock: PowerManager.WakeLock? = null
     private var stopping = false
     private var viewersWatchStarted = false
     private var sessionCleanedUp = false
@@ -84,20 +93,64 @@ class CameraStreamService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        roomCode = intent?.getStringExtra(EXTRA_ROOM_CODE) ?: roomCode
-        val code = roomCode
-        if (code == null) {
-            Log.e(TAG, "Thiếu roomCode — không thể bắt đầu")
-            stopSelf()
+        if (intent?.action == ACTION_STOP_SHARING) {
+            stopSharingNow()
             return START_NOT_STICKY
         }
+        // Khi hệ thống tự bật lại dịch vụ (intent = null) thì dùng mã cố định.
+        roomCode = intent?.getStringExtra(EXTRA_ROOM_CODE) ?: roomCode ?: CameraActivity.FIXED_ROOM_CODE
+        val code = roomCode!!
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(NOTIF_ID, buildNotification())
+        }
+        acquireWakeLock()
+
         if (!viewersWatchStarted) {
             viewersWatchStarted = true
             peerFactory = peerFactory ?: PeerConnectionManager.createFactory(this)
             watchViewers(code)
         }
-        // Hệ thống có giết dịch vụ thì KHÔNG tự bật lại: app chỉ chạy khi đang mở.
-        return START_NOT_STICKY
+        // Bị hệ thống giết thì tự bật lại để giữ kết nối sẵn.
+        return START_STICKY
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock != null) return
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MayQuet:CameraStreamService").apply {
+            setReferenceCounted(false)
+            acquire()
+        }
+    }
+
+    private fun buildNotification(): android.app.Notification {
+        val channelId = "may_quet_channel"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(channelId, getString(R.string.notif_channel_name),
+                    NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val stopIntent = PendingIntent.getService(
+            this, 0,
+            Intent(this, CameraStreamService::class.java).apply { action = ACTION_STOP_SHARING },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val openIntent = PendingIntent.getActivity(
+            this, 1, Intent(this, CameraActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return NotificationCompat.Builder(this, channelId)
+            .setContentTitle(getString(R.string.notif_title))
+            .setContentText("Đang chạy nền")
+            .setSmallIcon(android.R.drawable.ic_menu_edit)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Kết thúc", stopIntent)
+            .build()
     }
 
     /**
@@ -149,6 +202,8 @@ class CameraStreamService : Service() {
         if (instance === this) instance = null
         cleanupSession()
         markRoomEnded()
+        getSharedPreferences(CameraActivity.PREFS_NAME, MODE_PRIVATE).edit()
+            .putBoolean(CameraActivity.KEY_SESSION_ACTIVE, false).apply()
         stopSelf()
     }
 
@@ -295,22 +350,37 @@ class CameraStreamService : Service() {
 
         peerFactory?.dispose()
         peerFactory = null
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
         notifyStatusListeners()
     }
 
-    override fun onDestroy() {
+    /** Vuốt app khỏi đa nhiệm = thoát hẳn: tắt kết nối + dọn phòng trên Firebase (mã cố định giữ nguyên). */
+    override fun onTaskRemoved(rootIntent: Intent?) {
         if (!stopping) {
-            // Bị hệ thống dừng: vẫn dọn sạch và báo máy tính.
             stopping = true
+            if (instance === this) instance = null
             cleanupSession()
             markRoomEnded()
+            getSharedPreferences(CameraActivity.PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(CameraActivity.KEY_SESSION_ACTIVE, false).apply()
+            stopSelf()
         }
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        // Hệ thống dừng dịch vụ: chỉ dọn tài nguyên (KHÔNG xoá máy tính trên Firebase) để lần bật lại nối ngay.
+        stopping = true
+        cleanupSession()
         if (instance === this) instance = null
         super.onDestroy()
     }
 
     companion object {
         const val EXTRA_ROOM_CODE = "extra_room_code"
+        const val ACTION_STOP_SHARING = "action_stop_sharing"
+        private const val NOTIF_ID = 43
 
         private const val BASE_RECONNECT_DELAY_MS = 2000L
         private const val MAX_RECONNECT_DELAY_MS = 30_000L

@@ -47,8 +47,8 @@ import java.util.concurrent.Executors
 /**
  * MAN HINH CHINH: [nut Cai dat] -> [khung quet CO DINH] -> [o hien ma vua quet (chi doc)].
  *
- * - Mo app la BAT camera quet va ket noi may tinh; roi app (Home, tat man hinh, thoat) la TAT het,
- *   khong chay nen (App.kt tu dung CameraStreamService khi khong con man hinh nao cua app hien).
+ * - Ket noi may tinh chay NEN (CameraStreamService la foreground service): mo app ra la da ket noi san.
+ *   Camera quet chi bat khi app dang hien tren man hinh; Home / tat man hinh chi tat camera quet.
  * - Quet duoc ma QR/vach thi gui NGAY sang may tinh (kem Enter) va hien ma len o chi doc.
  * - Khong nhap tay: chi nhan noi dung tu viec quet.
  * - Loc ky tu dac biet, gioi han quet trung lap, lich su, chup anh: lay tu man Cai dat.
@@ -145,7 +145,21 @@ class CameraActivity : AppCompatActivity() {
         }
         btnTorch.setOnClickListener { toggleTorch() }
 
-        requestCameraPermissionIfNeeded()
+        requestNotificationPermissionThenCamera()
+    }
+
+    /** Android 13+: xin quyen hien thong bao (thong bao dich vu chay nen); tu choi van chay binh thuong. */
+    private fun requestNotificationPermissionThenCamera() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CODE_NOTIF
+            )
+        } else {
+            requestCameraPermissionIfNeeded()
+        }
     }
 
     /** Xin quyen camera (lan dau). Co quyen roi thi onResume() tu bat khung quet. */
@@ -165,7 +179,9 @@ class CameraActivity : AppCompatActivity() {
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_CODE_CAMERA) {
+        if (requestCode == REQUEST_CODE_NOTIF) {
+            requestCameraPermissionIfNeeded()
+        } else if (requestCode == REQUEST_CODE_CAMERA) {
             startScanner()
             requestStoragePermissionIfNeeded()
         }
@@ -173,7 +189,9 @@ class CameraActivity : AppCompatActivity() {
 
     /** Bat dich vu giu ket noi voi may tinh bang ma CO DINH [FIXED_ROOM_CODE]. Goi lai nhieu lan van an toan. */
     private fun startConnectionService() {
-        startService(Intent(this, CameraStreamService::class.java).apply {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .putBoolean(KEY_SESSION_ACTIVE, true).apply()
+        ContextCompat.startForegroundService(this, Intent(this, CameraStreamService::class.java).apply {
             putExtra(CameraStreamService.EXTRA_ROOM_CODE, FIXED_ROOM_CODE)
         })
         // Chi cap nhat 2 truong (KHONG ghi de ca node phong) de khong xoa danh sach may tinh dang cho.
@@ -590,11 +608,21 @@ class CameraActivity : AppCompatActivity() {
     /** Bam Back = THOAT HAN app + NGAT KET NOI (dung dong bo, truoc khi finishAffinity). */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        CameraStreamService.instance?.stopSharingNow()
+        val service = CameraStreamService.instance
+        if (service != null) {
+            service.stopSharingNow()
+        } else {
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(KEY_SESSION_ACTIVE, false).apply()
+            startService(Intent(this, CameraStreamService::class.java).apply {
+                action = CameraStreamService.ACTION_STOP_SHARING
+            })
+        }
         finishAffinity()
     }
 
     companion object {
+        private const val REQUEST_CODE_NOTIF = 2001
         private const val REQUEST_CODE_CAMERA = 2002
         private const val REQUEST_CODE_STORAGE = 2003
         /** Cho cam bien ra khung goc sau khi ve zoom 1x (~2-3 khung hinh). */
@@ -605,5 +633,8 @@ class CameraActivity : AppCompatActivity() {
         private const val NOT_CONNECTED_TOAST_GAP_MS = 2000L
         /** Ma ghep noi CO DINH, dung chung voi app may tinh. */
         const val FIXED_ROOM_CODE = "BANHTHITUNG"
+        const val PREFS_NAME = "may_quet"
+        /** true khi app dang chay that - BootReceiver dung de tu bat lai dich vu sau khi khoi dong may. */
+        const val KEY_SESSION_ACTIVE = "session_active"
     }
 }
