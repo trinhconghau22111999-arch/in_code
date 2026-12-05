@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Máy quét</string>
+    <string name="notif_channel_name">Nhập chữ sang máy tính</string>
+    <string name="notif_title">Sẵn sàng nhập chữ sang máy tính</string>
 </resources>
