@@ -43,6 +43,7 @@ class SignalingClient(
         fun onAnswerReceived(sdp: String)
         fun onIceCandidateReceived(sdpMid: String, sdpMLineIndex: Int, candidate: String)
         fun onRemoteDisconnected()
+        fun onRemotePresent()
     }
 
     private val viewerRef: DatabaseReference =
@@ -100,7 +101,7 @@ class SignalingClient(
                 var sawPresent = false
                 override fun onDataChange(snapshot: DataSnapshot) {
                     if (snapshot.exists()) {
-                        sawPresent = true
+                        sawPresent = true; listener.onRemotePresent()
                     } else if (sawPresent) {
                         listener.onRemoteDisconnected()
                     }

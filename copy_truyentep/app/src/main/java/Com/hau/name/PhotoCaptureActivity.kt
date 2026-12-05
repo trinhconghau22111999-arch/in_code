@@ -191,7 +191,7 @@ class PhotoCaptureActivity : AppCompatActivity() {
         layoutConnectionStatus = findViewById(R.id.layout_connection_status)
         dotConnectionStatus = findViewById(R.id.dot_connection_status)
         textConnectionStatus = findViewById(R.id.text_connection_status)
-        renderConnectionStatus(0, MAX_VIEWERS_PER_CAMERA)
+        renderConnectionStatus(0, 0)
 
         setupEdgeToEdgeInsets()
 
@@ -355,10 +355,10 @@ class PhotoCaptureActivity : AppCompatActivity() {
         val color = if (connected) 0xFF4CAF50.toInt() else 0xFF9E9E9E.toInt()
         (dotConnectionStatus.background as? android.graphics.drawable.GradientDrawable)?.setColor(color)
             ?: dotConnectionStatus.background?.setTint(color)
-        textConnectionStatus.text = if (connected) {
-            getString(R.string.connection_status_connected, connectedCount, maxViewers)
-        } else {
-            getString(R.string.connection_status_disconnected)
+        textConnectionStatus.text = when {
+            connected -> "Đã kết nối ($connectedCount máy)"
+            maxViewers > 0 -> "Đang kết nối..."
+            else -> "Chưa kết nối"
         }
     }
 

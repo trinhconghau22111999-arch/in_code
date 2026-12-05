@@ -27,8 +27,8 @@ import org.webrtc.EglBase
 
 private const val TAG = "CameraStreamService"
 
-/** Số máy xem tối đa mà 1 camera phục vụ được cùng lúc. */
-const val MAX_VIEWERS_PER_CAMERA = 4
+/** Không giới hạn số máy xem. Kết nối ma được tự xoá sau STALE_VIEWER_MS. */
+private const val STALE_VIEWER_MS = 45_000L
 
 /** Trạng thái kết nối riêng của từng máy xem đang được camera này phục vụ. */
 private class ViewerConn(val viewerId: String) {
@@ -37,6 +37,7 @@ private class ViewerConn(val viewerId: String) {
     var reconnectAttempt = 0
     var removed = false
     var reconnectRunnable: Runnable? = null
+    var staleRunnable: Runnable? = null
 }
 
 /**
@@ -61,7 +62,7 @@ class CameraStreamService : Service() {
      *  (PhotoCaptureActivity) hien ro o goc tren-trai, cap nhat REAL-TIME moi khi co thay
      *  doi (may xem moi ket noi xong, mat ket noi, roi han...) - khong can polling. */
     interface ConnectionStatusListener {
-        fun onConnectionStatusChanged(connectedCount: Int, maxViewers: Int)
+        fun onConnectionStatusChanged(connectedCount: Int, totalViewers: Int)
     }
     private val statusListeners = java.util.concurrent.CopyOnWriteArrayList<ConnectionStatusListener>()
 
@@ -69,7 +70,7 @@ class CameraStreamService : Service() {
      *  de UI khong bi "trang" cho toi khi co thay doi tiep theo. */
     fun addConnectionStatusListener(listener: ConnectionStatusListener) {
         statusListeners.add(listener)
-        listener.onConnectionStatusChanged(connectedViewerCount(), MAX_VIEWERS_PER_CAMERA)
+        listener.onConnectionStatusChanged(connectedViewerCount(), viewerConns.size)
     }
 
     fun removeConnectionStatusListener(listener: ConnectionStatusListener) {
@@ -81,7 +82,8 @@ class CameraStreamService : Service() {
 
     private fun notifyStatusListeners() {
         val count = connectedViewerCount()
-        handler.post { statusListeners.forEach { it.onConnectionStatusChanged(count, MAX_VIEWERS_PER_CAMERA) } }
+        val total = viewerConns.size
+        handler.post { statusListeners.forEach { it.onConnectionStatusChanged(count, total) } }
     }
 
     private val viewerConns = LinkedHashMap<String, ViewerConn>()
@@ -307,10 +309,6 @@ class CameraStreamService : Service() {
                     snapshot.ref.removeValue()
                     return
                 }
-                if (viewerConns.size >= MAX_VIEWERS_PER_CAMERA) {
-                    Log.w(TAG, "Đã đủ $MAX_VIEWERS_PER_CAMERA máy xem, bỏ qua máy xem mới: $viewerId")
-                    return
-                }
                 val conn = ViewerConn(viewerId)
                 conn.reconnectRunnable = Runnable { if (!conn.removed) connectViewer(code, conn) }
                 viewerConns[viewerId] = conn
@@ -344,6 +342,42 @@ class CameraStreamService : Service() {
 
     /** Mở kênh WebRTC riêng cho 1 máy xem, gửi offer CHỈ với DataChannel để truyền tệp/ảnh -
      *  KHÔNG kèm video track (xem ghi chú đầu class). */
+    /** Máy xem vắng mặt: nối lại theo backoff, và hẹn giờ xoá nếu không quay lại (kết nối ma). */
+    private fun onViewerPresenceLost(code: String, conn: ViewerConn) {
+        if (stopping || conn.removed) return
+        scheduleReconnectForViewer(code, conn)
+        if (conn.staleRunnable != null) return
+        val r = Runnable {
+            conn.staleRunnable = null
+            removeStaleViewer(code, conn)
+        }
+        conn.staleRunnable = r
+        handler.postDelayed(r, STALE_VIEWER_MS)
+    }
+
+    private fun cancelStale(conn: ViewerConn) {
+        conn.staleRunnable?.let { handler.removeCallbacks(it) }
+        conn.staleRunnable = null
+    }
+
+    /** Xoá kết nối ma: gỡ khỏi danh sách, giải phóng kênh, xoá node máy xem trên Firebase. */
+    private fun removeStaleViewer(code: String, conn: ViewerConn) {
+        if (stopping || conn.removed) return
+        Log.w(TAG, "Máy xem ${conn.viewerId} không quay lại sau ${STALE_VIEWER_MS / 1000}s — xoá kết nối ma")
+        viewerConns.remove(conn.viewerId, conn)
+        conn.removed = true
+        conn.reconnectRunnable?.let { handler.removeCallbacks(it) }
+        cancelStale(conn)
+        conn.peerConnectionManager?.release()
+        conn.signalingClient?.release()
+        conn.peerConnectionManager = null
+        conn.signalingClient = null
+        com.google.firebase.database.FirebaseDatabase.getInstance().reference
+            .child("rooms").child(code).child("viewers").child(conn.viewerId).removeValue()
+        updateNotification()
+        notifyStatusListeners()
+    }
+
     private fun connectViewer(code: String, conn: ViewerConn) {
         if (stopping || conn.removed) return
         val factory = peerFactory ?: return
@@ -356,14 +390,15 @@ class CameraStreamService : Service() {
             roomCode = code, viewerId = conn.viewerId, isHost = true,
             listener = object : SignalingClient.Listener {
                 override fun onOfferReceived(sdp: String) {}
+                override fun onRemotePresent() { if (conn.signalingClient !== sigRef) return; cancelStale(conn) }
                 override fun onAnswerReceived(sdp: String) { conn.peerConnectionManager?.handleAnswer(sdp) }
                 override fun onIceCandidateReceived(sdpMid: String, sdpMLineIndex: Int, candidate: String) {
                     conn.peerConnectionManager?.addIceCandidate(sdpMid, sdpMLineIndex, candidate)
                 }
                 override fun onRemoteDisconnected() {
                     if (conn.signalingClient !== sigRef) return
-                    Log.d(TAG, "Máy xem ${conn.viewerId} mất kết nối tạm thời — sẽ tự nối lại")
-                    scheduleReconnectForViewer(code, conn)
+                    Log.d(TAG, "Máy xem ${conn.viewerId} vắng mặt — chờ quay lại, nếu không sẽ xoá kết nối ma")
+                    onViewerPresenceLost(code, conn)
                 }
             }
         )
@@ -482,7 +517,7 @@ class CameraStreamService : Service() {
         val connectedCount = viewerConns.values.count { it.peerConnectionManager != null && it.reconnectAttempt == 0 }
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle(getString(R.string.notif_title))
-            .setContentText("$connectedCount/$MAX_VIEWERS_PER_CAMERA máy đang xem. Chạm để kết thúc.")
+            .setContentText("$connectedCount máy đang kết nối. Chạm để kết thúc.")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Kết thúc", stopPendingIntent)
