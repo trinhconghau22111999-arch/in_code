@@ -181,26 +181,21 @@ jobs:
           name: copy-truyentep-apk
           path: copy_truyentep/app/build/outputs/apk/debug/app-debug.apk
 
-  publish-release:
-    name: Đăng 4 file lên Releases
+  bundle-4-files:
+    name: Gom 4 file thành 1 bộ tải về
     needs: [build-windows, build-android, build-copy-windows, build-copy-android]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      - name: Tải tất cả artifact
+      - name: Tải tất cả artifact vào một thư mục
         uses: actions/download-artifact@v4
         with:
-          path: release-files
+          path: bundle
           merge-multiple: true
-      - name: Liệt kê file
-        run: ls -la release-files
-      - name: Tạo Release và đính kèm file
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" release-files/* \
-            --title "Bản build ${{ github.run_number }} (4 file)" \
-            --notes "Windows installer (in_code), APK (in_code), Windows copy_qrtuxa, APK copy_truyentep" \
-            --repo "${{ github.repository }}"
+      - name: Liệt kê 4 file
+        run: ls -la bundle
+      - name: Đăng bộ 4 file (tải về một lần là có đủ)
+        uses: actions/upload-artifact@v4
+        with:
+          name: in_code-4-files
+          path: bundle/*
+          if-no-files-found: error
