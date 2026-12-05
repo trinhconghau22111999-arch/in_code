@@ -2,26 +2,27 @@ package Com.hau.name
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
-import kotlin.math.abs
-import kotlin.math.min
 
 /**
- * Dãy LED 7 màu: đỏ, cam, vàng, lục, lam, chàm, tím (mỗi bóng một màu).
- * Đã kết nối -> các bóng sáng đúng màu của mình và có hiệu ứng quét qua lại kèm quầng sáng.
- * Chưa kết nối -> các bóng tắt (mờ, vẫn giữ màu của từng bóng).
+ * Dãy LED liền một thanh, chuyển màu mượt qua 7 màu: đỏ, cam, vàng, lục, lam, chàm, tím.
+ * Đã kết nối -> thanh sáng đầy đủ, có một vệt sáng chạy qua lại và quầng sáng.
+ * Chưa kết nối -> thanh mờ.
  */
 class LedStripView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    private val colors = intArrayOf(
+    private val stops = intArrayOf(
         Color.parseColor("#FF3B30"), // đỏ
         Color.parseColor("#FF9500"), // cam
         Color.parseColor("#FFD60A"), // vàng
@@ -30,25 +31,30 @@ class LedStripView @JvmOverloads constructor(
         Color.parseColor("#5E5CE6"), // chàm
         Color.parseColor("#BF5AF2")  // tím
     )
-    private val ledCount = colors.size
 
     private var lit = false
-    private var phase = 0f // 0..1, vị trí đầu hiệu ứng quét
+    private var phase = 0f // 0..1, vị trí vệt sáng
 
     private val plate = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#CC050B1F") }
-    private val core = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bar = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val highlight = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rect = RectF()
+    private val plateRect = RectF()
+    private val barRect = RectF()
+
+    private var barShader: LinearGradient? = null
+    private var shaderLeft = -1f
+    private var shaderRight = -1f
 
     private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 1600L
+        duration = 1800L
         repeatCount = ValueAnimator.INFINITE
         repeatMode = ValueAnimator.REVERSE
         interpolator = LinearInterpolator()
         addUpdateListener { phase = it.animatedValue as Float; invalidate() }
     }
 
-    /** true = đã kết nối (LED sáng + quét), false = tắt. */
+    /** true = đã kết nối (thanh sáng + vệt chạy), false = thanh mờ. */
     fun setConnected(connected: Boolean) {
         if (lit == connected) return
         lit = connected
@@ -70,36 +76,48 @@ class LedStripView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        rect.set(0f, 0f, w, h)
-        canvas.drawRoundRect(rect, h / 2f, h / 2f, plate)
 
-        val pad = h * 0.28f
-        val slot = (w - 2 * pad) / ledCount
-        val r = min(slot * 0.32f, h * 0.2f)
-        val cy = h / 2f
-        val head = phase * (ledCount - 1)
+        plateRect.set(0f, 0f, w, h)
+        canvas.drawRoundRect(plateRect, h / 2f, h / 2f, plate)
 
-        for (i in 0 until ledCount) {
-            val cx = pad + slot * (i + 0.5f)
-            val c = colors[i]
-            val red = Color.red(c)
-            val green = Color.green(c)
-            val blue = Color.blue(c)
+        // Thanh LED liền: nằm giữa, cách mép trái/phải một khoảng.
+        val left = h * 0.28f
+        val right = w - h * 0.28f
+        val top = h * 0.36f
+        val bottom = h * 0.64f
+        val radius = (bottom - top) / 2f
+        barRect.set(left, top, right, bottom)
 
-            if (!lit) {
-                core.color = Color.argb(0x40, red, green, blue)
-                canvas.drawCircle(cx, cy, r, core)
-                continue
-            }
-            // Bóng càng gần đầu hiệu ứng càng sáng; bóng xa thì mờ dần.
-            val d = abs(i - head)
-            val k = (1f - d / 3f).coerceIn(0f, 1f)
-            val a = 0.25f + 0.75f * k
+        // Gradient 7 màu theo chiều ngang (tạo lại khi đổi kích thước).
+        if (barShader == null || shaderLeft != left || shaderRight != right) {
+            barShader = LinearGradient(left, 0f, right, 0f, stops, null, Shader.TileMode.CLAMP)
+            shaderLeft = left
+            shaderRight = right
+        }
 
-            glow.color = Color.argb((a * 0.35f * 255).toInt(), red, green, blue)
-            canvas.drawCircle(cx, cy, r * 2.1f, glow)
-            core.color = Color.argb((a * 255).toInt(), red, green, blue)
-            canvas.drawCircle(cx, cy, r, core)
+        if (lit) {
+            // Quầng sáng phía sau thanh.
+            glow.shader = barShader
+            glow.maskFilter = BlurMaskFilter(h * 0.35f, BlurMaskFilter.Blur.NORMAL)
+            glow.alpha = 140
+            canvas.drawRoundRect(barRect, radius, radius, glow)
+        }
+
+        bar.shader = barShader
+        bar.alpha = if (lit) 255 else 80
+        canvas.drawRoundRect(barRect, radius, radius, bar)
+
+        if (lit) {
+            // Vệt sáng trắng chạy qua lại trên thanh.
+            val band = (right - left) * 0.12f
+            val x = left + phase * (right - left)
+            highlight.shader = LinearGradient(
+                x - band, 0f, x + band, 0f,
+                intArrayOf(0x00FFFFFF, 0xCCFFFFFF.toInt(), 0x00FFFFFF),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRoundRect(barRect, radius, radius, highlight)
         }
     }
 }
