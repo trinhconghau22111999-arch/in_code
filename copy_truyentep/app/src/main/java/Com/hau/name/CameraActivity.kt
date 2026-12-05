@@ -108,7 +108,7 @@ class CameraActivity : AppCompatActivity() {
             .putBoolean(KEY_CONSENT_GIVEN, true)
             .apply()
 
-        startActivity(Intent(this, PhotoCaptureActivity::class.java).apply {
+        startActivity(Intent(this, ScanActivity::class.java).apply {
             putExtra(PhotoCaptureActivity.EXTRA_ROOM_CODE, roomCode)
         })
         finish()
