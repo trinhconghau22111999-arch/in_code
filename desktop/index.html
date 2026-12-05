@@ -299,12 +299,7 @@
     disconnectSlot(i, true, true); // don slot cu neu co - GIU nguyen ma da luu, se ghi lai ngay ben duoi
     const slot = camSlots[i];
     slot.roomCode = code;
-    let vid = viewerIdStore.load();
-    if (!vid || typeof vid !== 'string') {
-      vid = 'pc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8);
-      viewerIdStore.save(vid);
-    }
-    slot.viewerId = vid;
+    slot.viewerId = 'pc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8);
     slot.permissionError = false;
     renderCamSlotList();
     // Luu lai ma nay - se con nguyen trong o nhap ke ca sau khi tat app roi mo
@@ -651,20 +646,6 @@
     _renderTypingState(!!s.enabled);
     if (!s.supported) document.getElementById('warnBox').classList.add('show');
   }).catch(() => {});
-
-  // ====== Khi Firebase khôi phục kết nối: ghi lại "present" ======
-  // Khi socket Firebase rớt, server tự xoá "present" (onDisconnect). Khi nối lại, phải ghi lại
-  // ngay, nếu không điện thoại sẽ coi máy tính là đã vắng mặt.
-  if (db) {
-    db.ref('.info/connected').on('value', snap => {
-      if (snap.val() !== true) return;
-      const slot = camSlots[0];
-      if (!slot.roomCode || !slot.fbViewerRef) return;
-      const presentRef = slot.fbViewerRef.child('present');
-      presentRef.onDisconnect().remove();
-      presentRef.set(true);
-    });
-  }
 
   // ====== Khởi động: tự kết nối bằng mã cố định (trừ khi người dùng đã bấm Ngắt) ======
   renderCamSlotList();
