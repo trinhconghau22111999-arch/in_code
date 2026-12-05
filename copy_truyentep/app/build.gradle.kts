@@ -29,7 +29,7 @@ android {
             create("fixed") {
                 storeFile = ksFile
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = "truyentep"
+                keyAlias = "nhapnhaplieu-rieng"
                 keyPassword = System.getenv("KEYSTORE_PASSWORD")
             }
         }
