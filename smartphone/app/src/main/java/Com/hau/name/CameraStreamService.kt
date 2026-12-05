@@ -31,8 +31,8 @@ private const val TAG = "CameraStreamService"
  */
 private const val STALE_VIEWER_MS = 45_000L
 
-/** Mất kết nối: thử nối lại mỗi 1 giây, tối đa 30 giây. */
-private const val RETRY_INTERVAL_MS = 1_000L
+/** Mất kết nối: thử nối lại mỗi 3 giây, tối đa 30 giây. */
+private const val RETRY_INTERVAL_MS = 3_000L
 private const val RETRY_WINDOW_MS = 30_000L
 
 /** Trạng thái kết nối riêng của từng máy tính đang được phục vụ. */
