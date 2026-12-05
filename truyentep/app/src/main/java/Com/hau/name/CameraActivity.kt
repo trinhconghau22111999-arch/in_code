@@ -58,6 +58,7 @@ import java.util.concurrent.Executors
 class CameraActivity : AppCompatActivity() {
 
     private lateinit var scanOutput: ScanOutputController
+    private lateinit var scanFeedback: ScanFeedback
     private lateinit var scanList: ListView
     private lateinit var scanListAdapter: ArrayAdapter<String>
     private var connected = false
@@ -114,6 +115,7 @@ class CameraActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_camera)
         scanOutput = ScanOutputController(findViewById(R.id.scan_output))
+        scanFeedback = ScanFeedback(this)
         scanOutput.setConnected(false)
         ledStrip = findViewById(R.id.led_strip)
         ledStrip.setConnected(false)
@@ -332,6 +334,8 @@ class CameraActivity : AppCompatActivity() {
         if (content == lastSeenContent && now - lastSeenAt < SAME_CODE_COOLDOWN_MS) return
         lastSeenContent = content
         lastSeenAt = now
+        // Quet thanh cong -> rung/bip NGAY, khong can biet co gui duoc sang may tinh hay khong.
+        scanFeedback.onScanSuccess()
         try {
             onScanned(content)
         } catch (e: Exception) {
@@ -547,6 +551,7 @@ class CameraActivity : AppCompatActivity() {
     // Mo app = bat camera; roi app (thoat, mo man khac) = tat camera.
     override fun onResume() {
         super.onResume()
+        scanFeedback.reload() // doi am luong o Cai dat co hieu luc ngay
         startScanner()
     }
 
@@ -576,6 +581,7 @@ class CameraActivity : AppCompatActivity() {
         stopScanner()
         photoExecutor.shutdown()
         scanOutput.release()
+        scanFeedback.release()
     }
 
     /** Bam Back = THOAT HAN app + NGAT KET NOI (dung dong bo, truoc khi finishAffinity). */

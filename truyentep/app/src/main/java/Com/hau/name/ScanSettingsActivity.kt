@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -34,9 +35,11 @@ class ScanSettingsActivity : AppCompatActivity() {
     private lateinit var autoClearRow: LinearLayout
     private lateinit var photoToggle: TextView
     private lateinit var zoomRow: LinearLayout
+    private lateinit var feedback: ScanFeedback
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        feedback = ScanFeedback(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -116,6 +119,23 @@ class ScanSettingsActivity : AppCompatActivity() {
         zoomRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         root.addView(zoomRow)
 
+        // ---------- Rung & tieng bip khi quet thanh cong ----------
+        root.addView(heading("Rung khi quét thành công"))
+        root.addView(body("Kéo thanh sang phải để rung mạnh hơn, sang trái để rung nhẹ hơn. Kéo hết về 0 = không rung. Rung ngay khi đọc được mã (không chờ gửi sang máy tính)."))
+        root.addView(levelSlider(
+            { ScanFeedback.getVibrateLevel(this) },
+            { ScanFeedback.setVibrateLevel(this, it) },
+            { feedback.previewVibrate(it) }
+        ), lpWrap(top = 8))
+
+        root.addView(heading("Tiếng bíp khi quét thành công"))
+        root.addView(body("Kéo thanh sang phải để bíp to hơn, sang trái để nhỏ hơn. Kéo hết về 0 = không kêu. Âm lượng bíp còn phụ thuộc âm lượng đa phương tiện (media) của điện thoại."))
+        root.addView(levelSlider(
+            { ScanFeedback.getBeepLevel(this) },
+            { ScanFeedback.setBeepLevel(this, it) },
+            { feedback.previewBeep(it) }
+        ), lpWrap(top = 8))
+
         // ---------- Lich su quet ----------
         root.addView(heading("Lịch sử quét"))
         historyCount = body("")
@@ -145,6 +165,11 @@ class ScanSettingsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshAll()
+    }
+
+    override fun onDestroy() {
+        feedback.release()
+        super.onDestroy()
     }
 
     private fun refreshAll() {
@@ -304,6 +329,33 @@ class ScanSettingsActivity : AppCompatActivity() {
         } catch (e: Exception) {
             toast("Không xuất được file: ${e.message}")
         }
+    }
+
+    /** Thanh keo ngang 0..100 (0 = tat). Tha tay ra thi chay thu (rung/bip) o muc vua chon. */
+    private fun levelSlider(get: () -> Int, set: (Int) -> Unit, preview: (Int) -> Unit): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val label = TextView(this).apply { textSize = 16f; setTextColor(Color.WHITE) }
+        fun show(level: Int) { label.text = if (level <= 0) "Tắt" else "$level%" }
+        val bar = SeekBar(this).apply {
+            max = 100
+            progress = get()
+            progressTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            thumbTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
+                    show(value)
+                    if (fromUser) set(value)
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) { preview(sb?.progress ?: 0) }
+            })
+        }
+        show(bar.progress)
+        box.addView(label)
+        box.addView(bar, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) })
+        return box
     }
 
     // ============================== HELPER GIAO DIEN ==============================
