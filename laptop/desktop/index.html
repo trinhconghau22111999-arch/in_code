@@ -190,6 +190,7 @@
   let viewerId = null, viewerRef = null, hostGenRef = null, hostGenCb = null;
   let pc = null, genRef = null, curGen = -1, offerSeen = null, lastIceSnap = null;
   let iceSeen = new Set(), lastPing = 0, retryTimer = null;
+  let wasLinked = false, staleTimer = null;
 
   function startSession() {
     if (!db || viewerRef) return;
@@ -254,15 +255,27 @@
       logInfo('trang thai WebRTC: ' + st);
       if (st === 'connected') {
         if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+        wasLinked = true;
+        if (staleTimer) { clearTimeout(staleTimer); staleTimer = null; }
         lastPing = Date.now();
         setConn('connected', 'Đã kết nối điện thoại');
       } else if (st === 'connecting' || st === 'new') {
         setConn('connecting', 'Đang kết nối...');
       } else if (st === 'failed' || st === 'disconnected' || st === 'closed') {
         setConn('connecting', 'Mất kết nối - đang thử lại...');
-        if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; retryNow(); }, 8000);
+        if (wasLinked && !staleTimer) staleTimer = setTimeout(onStaleLink, 30000);
       }
     };
+  }
+
+  // Phòng cũ đã nối nhưng mất quá 30 giây: máy tính tạo phòng mới đúng 1 lần.
+  // Nếu phòng mới cũng chưa nối được thì dừng, không lặp lại 30 giây nữa (chờ đến khi nối được rồi lại mất).
+  function onStaleLink() {
+    staleTimer = null;
+    if (pc && pc.connectionState === 'connected') return;
+    wasLinked = false;
+    logInfo('phong cu mat ket noi qua 30s: tao phong moi (1 lan)');
+    restartSession();
   }
 
   function retryNow() {
@@ -344,16 +357,6 @@
     try { window.appBridge.logError('info: ' + msg); } catch (_) {}
   }
 
-  // Watchdog: nếu lâu không kết nối được (ví dụ điện thoại ngắt lâu), tự đăng ký lại "present" và thử lại
-  let lastOkAt = Date.now();
-  setInterval(() => {
-    if (!viewerRef) return;
-    if (pc && pc.connectionState === 'connected') { lastOkAt = Date.now(); return; }
-    if (Date.now() - lastOkAt < 30000) return;
-    lastOkAt = Date.now();
-    logInfo('watchdog: chua ket noi 30s, tao phien moi');
-    restartSession();
-  }, 10000);
 
   // Watchdog: không có ping quá 20 giây thì báo mất tín hiệu
   setInterval(() => {

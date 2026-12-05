@@ -31,8 +31,8 @@ private const val TAG = "CameraStreamService"
  */
 private const val STALE_VIEWER_MS = 45_000L
 
-/** Sau khoảng này mà chưa nối được thì huỷ và nối lại (tránh kẹt ở trạng thái đang kết nối). */
-private const val CONNECT_TIMEOUT_MS = 30_000L
+/** Số lần nối lại tối đa với cùng một máy tính; sau đó chờ máy tính mở phòng mới. */
+private const val MAX_RECONNECT_ATTEMPTS = 3
 
 /** Trạng thái kết nối riêng của từng máy tính đang được phục vụ. */
 private class ViewerConn(val viewerId: String) {
@@ -342,13 +342,6 @@ class CameraStreamService : Service() {
         conn.peerConnectionManager = pcm
         pcm.init()
         pcm.startOffer()
-        // Watchdog: nếu sau 30 giây vẫn chưa nối được thì nối lại (kênh cũ đã bị thay thế thì bỏ qua)
-        handler.postDelayed({
-            if (!conn.removed && conn.peerConnectionManager === pcm && !pcm.isReadyToSend()) {
-                Log.w(TAG, "Chưa nối được máy xem ${conn.viewerId} sau 30s — nối lại")
-                scheduleReconnectForViewer(code, conn)
-            }
-        }, CONNECT_TIMEOUT_MS)
         notifyStatusListeners()
     }
 
@@ -385,6 +378,15 @@ class CameraStreamService : Service() {
      * (không làm trong callback của WebRTC) để tránh treo/crash khi dispose.
      */
     private fun scheduleReconnectForViewer(code: String, conn: ViewerConn) {
+        if (conn.reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
+            Log.w(TAG, "Đã thử nối lại ${conn.viewerId} $MAX_RECONNECT_ATTEMPTS lần - dừng, chờ máy tính mở phòng mới")
+            handler.post {
+                releaseConn(conn)
+                viewerConns.remove(conn.viewerId, conn)
+                notifyStatusListeners()
+            }
+            return
+        }
         if (stopping || conn.removed) return
         val oldPcm = conn.peerConnectionManager
         val oldSig = conn.signalingClient
