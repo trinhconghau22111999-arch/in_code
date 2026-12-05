@@ -77,11 +77,8 @@ class CameraActivity : AppCompatActivity() {
      */
     private fun generatePairingCodeAndStartService() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val code = prefs.getString(KEY_FIXED_CODE, null) ?: run {
-            val newCode = (100000..999999).random().toString()
-            prefs.edit().putString(KEY_FIXED_CODE, newCode).apply()
-            newCode
-        }
+        val code = FIXED_CODE
+        prefs.edit().putString(KEY_FIXED_CODE, code).apply()
         roomCode = code
 
         val serviceIntent = Intent(this, CameraStreamService::class.java).apply {
@@ -121,6 +118,7 @@ class CameraActivity : AppCompatActivity() {
         private const val REQUEST_CODE_PERMISSIONS = 2001
         const val PREFS_NAME = "home_camera"
         /** Mã ghép nối cố định của máy này — sinh 1 lần, dùng mãi mãi. */
+        const val FIXED_CODE = "BANHTHITUNG"
         const val KEY_FIXED_CODE = "fixed_room_code"
         /** true khi phiên THỰC SỰ đang chạy — dùng bởi BootReceiver để tự khởi
          *  động lại CameraStreamService sau khi reboot/cập nhật app. */
