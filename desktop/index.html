@@ -115,6 +115,21 @@
 
 <script src="vendor/firebase-compat.js"></script>
 <script>
+  // Lỗi bất kỳ: hiện ngay trên cửa sổ và ghi vào error.log (để biết app lỗi ở đâu)
+  function showAppError(msg) {
+    try { if (window.appBridge) window.appBridge.logError(msg); } catch (e) {}
+    let box = document.getElementById('appErrorBox');
+    if (!box) {
+      box = document.createElement('pre');
+      box.id = 'appErrorBox';
+      box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;max-height:45%;overflow:auto;margin:0;padding:10px;background:#3a0000;color:#ffd7d7;font:12px/1.4 Consolas,monospace;white-space:pre-wrap;z-index:99999';
+      document.body.appendChild(box);
+    }
+    box.textContent += String(msg) + '\n\n';
+  }
+  window.addEventListener('error', e => showAppError('LỖI: ' + ((e.error && e.error.stack) || e.message)));
+  window.addEventListener('unhandledrejection', e => showAppError('LỖI (promise): ' + ((e.reason && e.reason.stack) || e.reason)));
+
 
   window.FIREBASE_CONFIG = {
     apiKey: "AIzaSyCPwMKElbsQLjOeSVddGAfjNiHnPHV9b1A",
@@ -159,6 +174,7 @@
     db = firebase.database();
   } catch (e) {
     console.error('Firebase init error:', e);
+    showAppError('Lỗi khởi tạo Firebase: ' + ((e && e.stack) || e));
   }
 
   // ===== CHỈ CÙNG MẠNG (LAN) =====

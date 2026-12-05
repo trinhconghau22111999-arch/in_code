@@ -14,6 +14,11 @@ contextBridge.exposeInMainWorld('typerBridge', {
   setConnState: (s) => ipcRenderer.send('app:conn-state', String(s))
 });
 
+// Ghi lỗi giao diện vào error.log (main.js)
+contextBridge.exposeInMainWorld('appBridge', {
+  logError: (msg) => ipcRenderer.send('app:log', String(msg))
+});
+
 // Kho lưu cục bộ (trạng thái kết nối đã lưu) - ghi file thật qua main.js.
 contextBridge.exposeInMainWorld('localStoreBridge', {
   getAll: (keys) => ipcRenderer.invoke('localstore:get-all', keys),

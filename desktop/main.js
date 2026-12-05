@@ -84,6 +84,7 @@ ipcMain.handle('typing:test', () => {
 ipcMain.on('app:set-autostart', (e, on) => {
   try { app.setLoginItemSettings({ openAtLogin: !!on }); } catch (err) {}
 });
+ipcMain.on('app:log', (e, msg) => logError('renderer', msg));
 ipcMain.on('app:hide-window', (e) => {
   const w = BrowserWindow.fromWebContents(e.sender);
   if (w) w.minimize();
