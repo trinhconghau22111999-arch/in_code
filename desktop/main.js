@@ -104,11 +104,28 @@ const statusIcons = {};
 const STATUS_COLORS = { off: [154, 160, 166], connecting: [255, 176, 32], connected: [46, 204, 113] };
 
 // Vẽ chấm tròn màu ở góc dưới-phải của biểu tượng gốc (có viền tối cho dễ nhìn).
+// Ảnh dự phòng: khối màu xanh, dùng khi không đọc được icon.ico (tránh khay trống không thấy gì)
+function fallbackBase(size) {
+  const b = Buffer.alloc(size * size * 4);
+  for (let i = 0; i < b.length; i += 4) { b[i] = 0xC0; b[i + 1] = 0x70; b[i + 2] = 0x20; b[i + 3] = 255; }
+  return nativeImage.createFromBitmap(b, { width: size, height: size });
+}
+
+// Ghi lỗi ra file thay vì nuốt im lặng
+function logError(where, err) {
+  try {
+    const fs = require('fs');
+    ensureDirSafe(APP_DATA_DIR);
+    fs.appendFileSync(path.join(APP_DATA_DIR, 'error.log'), new Date().toISOString() + ' [' + where + '] ' + (err && err.stack || err) + '\n');
+  } catch (e) {}
+}
+
 function makeStatusIcon(state, size) {
   const key = state + ':' + size;
   if (statusIcons[key]) return statusIcons[key];
-  if (!baseImg || baseImg.isEmpty()) return nativeImage.createEmpty();
-  const img = baseImg.resize({ width: size, height: size, quality: 'best' });
+  const img = (baseImg && !baseImg.isEmpty())
+    ? baseImg.resize({ width: size, height: size, quality: 'best' })
+    : fallbackBase(size);
   const buf = Buffer.from(img.toBitmap()); // BGRA
   const r = Math.max(3, Math.round(size * 0.22));
   const cx = size - r - 1, cy = size - r - 1;
@@ -157,7 +174,13 @@ function createWindow() {
   });
   mainWindow.loadFile('index.html');
   // Mở app: hiện nút trên taskbar nhưng để cửa sổ thu nhỏ (không bật lên che màn hình).
-  mainWindow.once('ready-to-show', () => { mainWindow.showInactive(); mainWindow.minimize(); applyStatusVisuals(); });
+  // Tự chạy lúc đăng nhập Windows -> ẩn (chỉ có biểu tượng khay). Mở bằng tay -> hiện cửa sổ ngay.
+  const startedAtLogin = (() => { try { return app.getLoginItemSettings().wasOpenedAtLogin; } catch (e) { return false; } })();
+  mainWindow.once('ready-to-show', () => {
+    if (startedAtLogin) { mainWindow.showInactive(); mainWindow.minimize(); }
+    else { mainWindow.show(); mainWindow.focus(); }
+    applyStatusVisuals();
+  });
   // Bấm X: chỉ thu nhỏ xuống taskbar (app vẫn chạy). Thoát hẳn: chuột phải biểu tượng khay -> Thoát.
   mainWindow.on('close', (e) => { if (!quitting) { e.preventDefault(); mainWindow.minimize(); } });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -180,16 +203,13 @@ function updateTray() {
   tray.setToolTip('Nhận Nhập Liệu - ' + connLabel());
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: connLabel(), enabled: false },
+    { label: 'Mở cửa sổ', click: () => showMainWindow() },
     { type: 'separator' },
     { label: 'Cho phép gõ vào ô đang chọn', type: 'checkbox', checked: typingEnabled,
       click: (item) => {
         typingEnabled = item.checked;
         try { ensureDirSafe(APP_DATA_DIR); writeLocalStoreValue('typing-settings', { enabled: typingEnabled }); } catch (err) {}
       } },
-    { label: 'Tự chạy khi mở Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
-      click: (item) => { try { app.setLoginItemSettings({ openAtLogin: item.checked }); } catch (err) {} } },
-    { type: 'separator' },
-    { label: 'Thoát', click: () => { quitting = true; app.quit(); } }
   ]));
 }
 
@@ -206,7 +226,8 @@ function createTray() {
     tray.on('click', showMainWindow);
     tray.on('double-click', showMainWindow);
     updateTray();
-  } catch (err) { /* không có khay thì thôi */ }
+  } catch (err) { logError('tray', err); }
+  if (!tray) showMainWindow(); // không tạo được khay thì hiện cửa sổ để vẫn thấy app
 }
 
 app.on('second-instance', showMainWindow); // bấm lối tắt lần nữa -> hiện cửa sổ
@@ -217,6 +238,8 @@ app.whenReady().then(() => {
   baseImg = nativeImage.createFromPath(ICON_PATH);
   loadTypingSettings();
   typer.start(); // khởi động sẵn để lần gõ đầu tiên không bị trễ
+  // Luôn tự chạy cùng Windows (không có công tắc tắt).
+  try { app.setLoginItemSettings({ openAtLogin: true }); } catch (err) {}
   createWindow();
   createTray();
 });
