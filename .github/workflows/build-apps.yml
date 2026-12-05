@@ -11,39 +11,6 @@ permissions:
 
 jobs:
   # ---------------------------------------------------------------- Windows (Electron)
-  build-windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - name: Dat phien ban (danh so lai tu 1.0.1)
-        working-directory: desktop
-        shell: bash
-        run: npm version "1.0.${GITHUB_RUN_NUMBER}" --no-git-tag-version --allow-same-version
-
-      - name: Install dependencies
-        working-directory: desktop
-        run: npm install
-
-      - name: Build Windows installer (ky bang chung chi rieng)
-        working-directory: desktop
-        env:
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-        run: npm run build
-
-      - name: Upload Windows installer
-        uses: actions/upload-artifact@v4
-        with:
-          name: Windows-installer-1.0.${{ github.run_number }}
-          path: desktop/dist/*.exe
-          if-no-files-found: error
-
-  # ---------------------------------------------------------------- Android (truyentep)
   build-android:
     runs-on: ubuntu-latest
     defaults:
