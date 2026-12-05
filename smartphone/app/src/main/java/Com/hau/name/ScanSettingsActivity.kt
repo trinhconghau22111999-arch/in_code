@@ -28,6 +28,8 @@ import java.io.File
  */
 class ScanSettingsActivity : AppCompatActivity() {
 
+    private var updateStatus: android.widget.TextView? = null
+
     private lateinit var limitValue: TextView
     private lateinit var toggleBox: TextView
     private lateinit var exceptionsBox: LinearLayout
@@ -89,6 +91,16 @@ class ScanSettingsActivity : AppCompatActivity() {
             ScanFilterSettings.addExceptionField(this)
             rebuildExceptions()
         }, lpWrap(top = 8))
+
+        // ---------- Cap nhat ung dung ----------
+        root.addView(heading("Cập nhật ứng dụng"))
+        updateStatus = android.widget.TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            text = "Bấm nút bên dưới để kiểm tra bản mới nhất."
+        }
+        root.addView(updateStatus, lpWrap(top = 8))
+        root.addView(actionButton("KIỂM TRA VÀ CẬP NHẬT", light = false) { updateFlow() }, lpWrap(top = 8))
 
         // ---------- Chup anh khi quet ----------
         root.addView(heading("Chụp ảnh khi quét"))
@@ -361,6 +373,30 @@ class ScanSettingsActivity : AppCompatActivity() {
     // ============================== HELPER GIAO DIEN ==============================
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    /** Kiểm tra bản mới trên Release, tải APK rồi mở trình cài đặt. Mạng chạy ngoài luồng chính. */
+    private fun updateFlow() {
+        val status = updateStatus ?: return
+        status.text = "Đang kiểm tra..."
+        Thread {
+            try {
+                val st = UpdateChecker.check(applicationContext)
+                if (!st.hasUpdate) {
+                    runOnUiThread { status.text = "Đang dùng bản mới nhất (${st.current})" }
+                    return@Thread
+                }
+                val apkUrl = st.apkUrl ?: return@Thread
+                runOnUiThread { status.text = "Có bản mới ${st.latest} (đang dùng ${st.current}). Đang tải..." }
+                val file = UpdateChecker.download(applicationContext, apkUrl)
+                runOnUiThread {
+                    status.text = "Đã tải xong. Mở trình cài đặt..."
+                    UpdateChecker.install(applicationContext, file)
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Cập nhật lỗi: ${e.message}" }
+            }
+        }.start()
+    }
 
     private fun toast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()

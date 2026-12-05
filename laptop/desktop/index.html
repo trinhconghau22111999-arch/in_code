@@ -23,6 +23,8 @@
   .dot.connected { background: #00c85a; }
   .code { font-size: 22px; letter-spacing: 6px; font-weight: 700; margin: 12px 0 6px; color: #fff; }
   .muted { color: #9d8cc9; font-size: 12px; line-height: 1.5; }
+  .btn { background: #8b3dff; color: #fff; border: none; border-radius: 10px; padding: 8px 14px; cursor: pointer; font-size: 13px; }
+  .btn:disabled { opacity: .5; cursor: default; }
   .last { margin-top: 10px; font-size: 13px; color: #d9cffa; word-break: break-all; min-height: 18px; }
 </style>
 </head>
@@ -47,6 +49,14 @@
   <div class="code">BANHTHITUNG</div>
   <div class="muted">Chỉ kết nối khi điện thoại và máy tính dùng chung Wi-Fi (hoặc hotspot).</div>
   <div id="lastTyped" class="last"></div>
+</div>
+
+<div class="card">
+  <div class="title">Cập nhật ứng dụng</div>
+  <div id="updInfo" class="muted" style="margin-top: 8px;">Đang kiểm tra phiên bản...</div>
+  <div class="row" style="margin-top: 10px; justify-content: flex-start;">
+    <button id="updBtn" class="btn" disabled>Kiểm tra và cập nhật</button>
+  </div>
 </div>
 
 <div class="card">
@@ -96,6 +106,49 @@
     window.typerBridge.setEnabled(on);
   };
   window.typerBridge.getState().then((s) => renderTyping(!!(s && s.enabled))).catch(() => {});
+
+  // ===== Cập nhật ứng dụng =====
+  const updInfo = document.getElementById('updInfo');
+  const updBtn = document.getElementById('updBtn');
+  let updAvailable = false;
+  async function checkUpdate() {
+    updBtn.disabled = true;
+    updInfo.textContent = 'Đang kiểm tra phiên bản...';
+    try {
+      const r = await window.updateBridge.check();
+      if (!r.ok) {
+        updAvailable = false;
+        updInfo.textContent = 'Không kiểm tra được: ' + r.error;
+        updBtn.textContent = 'Kiểm tra lại';
+      } else if (r.hasUpdate) {
+        updAvailable = true;
+        updInfo.textContent = 'Có bản mới ' + r.latest + ' (đang dùng ' + r.current + ')';
+        updBtn.textContent = 'Cập nhật ngay';
+      } else {
+        updAvailable = false;
+        updInfo.textContent = 'Đang dùng bản mới nhất (' + r.current + ')';
+        updBtn.textContent = 'Kiểm tra lại';
+      }
+    } catch (e) {
+      updInfo.textContent = 'Không kiểm tra được: ' + e;
+    }
+    updBtn.disabled = false;
+  }
+  updBtn.onclick = async () => {
+    if (!updAvailable) return checkUpdate();
+    updBtn.disabled = true;
+    updInfo.textContent = 'Đang tải bản mới...';
+    try {
+      const r = await window.updateBridge.install();
+      updInfo.textContent = r.ok
+        ? 'Đã mở trình cài đặt bản mới. Làm theo hướng dẫn để cài.'
+        : 'Cập nhật lỗi: ' + r.error;
+    } catch (e) {
+      updInfo.textContent = 'Cập nhật lỗi: ' + e;
+    }
+    updBtn.disabled = false;
+  };
+  checkUpdate();
 
   // ===== Trạng thái kết nối =====
   const connDot = document.getElementById('connDot');

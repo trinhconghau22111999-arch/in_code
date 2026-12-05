@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const typer = require('./typer');
+const updater = require('./updater');
 
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
@@ -77,6 +78,14 @@ ipcMain.on('app:conn-state', (e, s) => {
   applyStatusVisuals();
 });
 ipcMain.on('app:log', (e, msg) => logError('renderer', msg));
+ipcMain.handle('update:check', async () => {
+  try { return Object.assign({ ok: true }, await updater.check()); }
+  catch (e) { logError('update-check', e); return { ok: false, error: String(e.message || e) }; }
+});
+ipcMain.handle('update:install', async () => {
+  try { return Object.assign({ ok: true }, await updater.installLatest()); }
+  catch (e) { logError('update-install', e); return { ok: false, error: String(e.message || e) }; }
+});
 
 function fallbackBase(size) {
   const b = Buffer.alloc(size * size * 4);
