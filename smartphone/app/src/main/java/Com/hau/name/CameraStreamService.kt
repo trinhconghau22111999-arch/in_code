@@ -31,11 +31,9 @@ private const val TAG = "CameraStreamService"
  */
 private const val STALE_VIEWER_MS = 45_000L
 
-/** Số lần nối lại tối đa với cùng một máy tính; sau đó chờ máy tính mở phòng mới. */
-private const val MAX_RECONNECT_ATTEMPTS = 3
-
-/** Thời điểm thử nối lại (sau mỗi lần mất kết nối): 3 lần nằm trong 30 giây. */
-private val RETRY_DELAYS_MS = longArrayOf(5_000L, 10_000L, 15_000L)
+/** Mất kết nối: thử nối lại mỗi 1 giây, tối đa 30 giây. */
+private const val RETRY_INTERVAL_MS = 1_000L
+private const val RETRY_WINDOW_MS = 30_000L
 
 /** Trạng thái kết nối riêng của từng máy tính đang được phục vụ. */
 private class ViewerConn(val viewerId: String) {
@@ -46,6 +44,8 @@ private class ViewerConn(val viewerId: String) {
     var reconnectRunnable: Runnable? = null
     /** Hẹn giờ xoá kết nối ma; chỉ có khi máy tính đang vắng mặt (không còn "present"). */
     var staleRunnable: Runnable? = null
+    /** Mốc bắt đầu chuỗi thử nối lại (0 = không đang thử). */
+    var retryStartedAt: Long = 0L
     /** Bước hiện tại của kết nối với máy này (hiển thị trong hộp chẩn đoán). */
     var phase: String = "Chưa bắt đầu"
     var phaseAt: Long = System.currentTimeMillis()
@@ -329,6 +329,7 @@ class CameraStreamService : Service() {
                 Log.d(TAG, "Đã kết nối với máy tính ${conn.viewerId}")
                 setPhase(conn, "Đã kết nối")
                 conn.reconnectAttempt = 0
+                conn.retryStartedAt = 0L
                 conn.reconnectRunnable?.let { handler.removeCallbacks(it) }
                 notifyStatusListeners()
             },
@@ -345,6 +346,12 @@ class CameraStreamService : Service() {
         conn.peerConnectionManager = pcm
         pcm.init()
         pcm.startOffer()
+        // Mỗi lần thử: sau 1 giây vẫn chưa nối được thì huỷ và thử lại (trong tối đa 30 giây)
+        handler.postDelayed({
+            if (!conn.removed && conn.peerConnectionManager === pcm && !pcm.isReadyToSend()) {
+                scheduleReconnectForViewer(code, conn)
+            }
+        }, RETRY_INTERVAL_MS)
         notifyStatusListeners()
     }
 
@@ -373,29 +380,16 @@ class CameraStreamService : Service() {
      * Backoff riêng cho từng máy tính. Việc giải phóng PeerConnection được ĐƯA SANG luồng chính
      * (không làm trong callback của WebRTC) để tránh treo/crash khi dispose.
      */
+    /**
+     * Mất kết nối: thử nối lại với CÙNG phòng mỗi 1 giây, trong 30 giây.
+     * Hết 30 giây vẫn không nối được: xoá kết nối với máy tính cũ (và nhánh của nó trên Firebase),
+     * rồi chờ kết nối mới (máy tính sẽ đăng ký lại và điện thoại kết nối như lần đầu).
+     */
     private fun scheduleReconnectForViewer(code: String, conn: ViewerConn) {
-        if (conn.reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
-            Log.w(TAG, "Đã thử nối lại ${conn.viewerId} $MAX_RECONNECT_ATTEMPTS lần trong 30s - dừng; sau ${STALE_VIEWER_MS / 1000}s sẽ xoá nếu không có phòng mới")
-            val oldPcm = conn.peerConnectionManager
-            val oldSig = conn.signalingClient
-            conn.peerConnectionManager = null
-            conn.signalingClient = null
-            handler.post {
-                oldPcm?.release()
-                oldSig?.release()
-            }
-            if (conn.staleRunnable == null) {
-                val r = Runnable {
-                    conn.staleRunnable = null
-                    removeStaleViewer(code, conn)
-                }
-                conn.staleRunnable = r
-                handler.postDelayed(r, STALE_VIEWER_MS)
-            }
-            notifyStatusListeners()
-            return
-        }
         if (stopping || conn.removed) return
+        val now = System.currentTimeMillis()
+        if (conn.retryStartedAt == 0L) conn.retryStartedAt = now
+
         val oldPcm = conn.peerConnectionManager
         val oldSig = conn.signalingClient
         conn.peerConnectionManager = null
@@ -404,11 +398,20 @@ class CameraStreamService : Service() {
             oldPcm?.release()
             oldSig?.release()
         }
-
         conn.reconnectRunnable?.let { handler.removeCallbacks(it) }
-        val delay = RETRY_DELAYS_MS[conn.reconnectAttempt]
-        conn.reconnectAttempt++
-        conn.reconnectRunnable?.let { handler.postDelayed(it, delay) }
+
+        if (now - conn.retryStartedAt >= RETRY_WINDOW_MS) {
+            Log.w(TAG, "Hết 30s không nối được ${conn.viewerId} - xoá kết nối cũ, chờ kết nối mới")
+            conn.removed = true
+            conn.retryStartedAt = 0L
+            viewerConns.remove(conn.viewerId, conn)
+            viewersRef(code).child(conn.viewerId).removeValue()
+            updateNotification()
+            notifyStatusListeners()
+            return
+        }
+
+        conn.reconnectRunnable?.let { handler.postDelayed(it, RETRY_INTERVAL_MS) }
         notifyStatusListeners()
     }
 
