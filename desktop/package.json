@@ -28,7 +28,7 @@
       "shortcutName": "Nhận Nhập Liệu Riêng",
       "runAfterFinish": true,
       "include": "build/installer.nsh",
-      "requestExecutionLevel": "admin"
+      "perMachine": true
     }
   }
 }
