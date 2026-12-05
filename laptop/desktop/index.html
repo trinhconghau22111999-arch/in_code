@@ -315,6 +315,30 @@
     }
   }
 
+  // Tạo phiên mới hoàn toàn: xoá nhánh cũ rồi đăng ký nhánh mới.
+  // Điện thoại sẽ thấy đây là máy tính mới và tự kết nối, không phụ thuộc đàm phán cũ.
+  function restartSession() {
+    logInfo('tao phien moi (viewer moi)');
+    if (viewerRef) {
+      viewerRef.off();
+      viewerRef.remove();
+    }
+    closePc();
+    if (genRef) {
+      genRef.child('offer').off();
+      genRef.child('iceCandidatesHost').off();
+      genRef = null;
+    }
+    viewerRef = null;
+    hostGenRef = null;
+    hostGenCb = null;
+    curGen = -1;
+    offerSeen = null;
+    lastIceSnap = null;
+    iceSeen = new Set();
+    startSession();
+  }
+
   // Ghi log thông tin kết nối vào error.log (để chẩn đoán)
   function logInfo(msg) {
     try { window.appBridge.logError('info: ' + msg); } catch (_) {}
@@ -327,11 +351,8 @@
     if (pc && pc.connectionState === 'connected') { lastOkAt = Date.now(); return; }
     if (Date.now() - lastOkAt < 30000) return;
     lastOkAt = Date.now();
-    logInfo('watchdog: chua ket noi 30s, dang dang ky lai');
-    const p = viewerRef.child('present');
-    p.onDisconnect().remove();
-    p.set(true);
-    retryNow();
+    logInfo('watchdog: chua ket noi 30s, tao phien moi');
+    restartSession();
   }, 10000);
 
   // Watchdog: không có ping quá 20 giây thì báo mất tín hiệu
