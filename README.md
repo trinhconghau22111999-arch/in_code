@@ -20,10 +20,16 @@
 ## App thứ 2: `truyentep/` (Android, trên điện thoại)
 
 Bản sao của app `truyentep` (repo `trinhconghau22111999-arch/truyentep`, repo gốc không bị thay đổi) đặt trong thư mục
-`truyentep/` và **đã rút gọn**: màn hình chính có **khung quét QR/mã vạch cố định + ô hiển thị mã vừa quét (chỉ đọc)**. Mở app là bật camera, thoát là tắt; quét xong mã được gửi sang máy tính ngay. Chữ gõ trên điện thoại được gõ
-sang máy tính qua app "Nhận Nhập Liệu" (mã kết nối cố định `BANHTHITUNG`).
+`truyentep/` và **đã rút gọn**: màn hình chính có **khung quét QR/mã vạch cố định + ô hiển thị mã vừa quét (chỉ đọc)**.
+Quét xong mã được gửi sang máy tính ngay (kèm Enter), mã kết nối cố định `BANHTHITUNG`.
 
-Đã bỏ: camera/chụp ảnh/gửi ảnh, gửi/nhận tệp, nút trạng thái kết nối và số kết nối (1/4), nút Xoá ô.
+- **Không chạy nền:** mở app là bật camera và kết nối máy tính; thoát / bấm Home / tắt màn hình là dừng hẳn
+  (không còn thông báo, wake lock, tự chạy khi mở máy).
+- **Quét nhanh:** mã khác quét ngay không phải chờ (chỉ cùng 1 mã mới chờ ~0,8 giây), ảnh phân tích 1280×720,
+  chỉ dò QR + mã vạch 1D (Code 128/39/93, Codabar, ITF, EAN-8/13, UPC-A/E).
+- Cài đặt (nút phía trên khung quét): giới hạn quét trùng lặp, bộ lọc ký tự đặc biệt + ô loại trừ, lịch sử quét
+  (xuất Excel, tự xoá), chụp ảnh mỗi khi quét (**mặc định tắt**).
 
-Workflow `.github/workflows/build-android.yml` build APK (tab **Actions** → *Artifacts* → `truyentep-apk`) và cần 3 GitHub
-Secrets trong repo `in_code`: `GOOGLE_SERVICES_JSON_BASE64`, `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`.
+Workflow `.github/workflows/build-apps.yml` build cả 2 app (tab **Actions** → *Artifacts* → `Windows-installer-*` và
+`Android-APK-*`). Android cần 2 GitHub Secrets trong repo `in_code`: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`
+(thêm `GOOGLE_SERVICES_JSON_BASE64` nếu muốn dùng `google-services.json` thật).

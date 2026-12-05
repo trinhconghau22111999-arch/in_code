@@ -1,15 +1,10 @@
 package Com.hau.name.webrtc
 
 /**
- * CHẾ ĐỘ CHỈ CÙNG MẠNG (LAN).
- *
- * ENABLED = true  : chỉ kết nối khi điện thoại và máy tính cùng Wi-Fi / cùng hotspot.
- *                   Không dùng STUN/TURN, bỏ mọi đường đi qua Internet
- *                   (vẫn dùng Firebase để 2 máy tìm thấy nhau).
- * ENABLED = false : như bản cũ (STUN + TURN, kết nối được cả khi khác mạng).
+ * CHẾ ĐỘ CHỈ CÙNG MẠNG (LAN): chỉ kết nối khi điện thoại và máy tính cùng Wi-Fi / cùng hotspot.
+ * Không dùng STUN/TURN, bỏ mọi đường đi qua Internet (vẫn dùng Firebase để 2 máy tìm thấy nhau).
  */
 object LanOnly {
-    const val ENABLED = true
 
     private val CANDIDATE = Regex(
         """^(?:a=)?candidate:\S+\s+\d+\s+\S+\s+\d+\s+(\S+)\s+\d+\s+typ\s+(\w+)""",
@@ -18,7 +13,6 @@ object LanOnly {
 
     /** true nếu ứng viên kết nối là địa chỉ nội bộ (host) và nên được dùng/gửi đi. */
     fun isLanCandidate(sdp: String): Boolean {
-        if (!ENABLED) return true
         val m = CANDIDATE.find(sdp.trim()) ?: return false
         if (m.groupValues[2].lowercase() != "host") return false   // bỏ srflx / relay / prflx
         return isPrivateAddress(m.groupValues[1].lowercase())

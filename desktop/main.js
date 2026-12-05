@@ -70,15 +70,14 @@ ipcMain.on('typing:set-enabled', (e, enabled) => {
   try { ensureDirSafe(APP_DATA_DIR); writeLocalStoreValue('typing-settings', { enabled: typingEnabled }); } catch (err) {}
   updateTray();
 });
-// Chỉ gõ `ins` (không còn xoá lùi).
-ipcMain.on('typing:edit', (e, { del, ins }) => {
+ipcMain.on('typing:edit', (e, { ins }) => {
   if (!typingEnabled) return;
-  typer.edit(0, ins);
+  typer.edit(ins);
 });
 ipcMain.handle('typing:test', () => {
   // Nút thử: gõ 1 dòng thử vào ô đang chọn ở app khác (người dùng bấm xong có 3 giây để chọn ô).
   return new Promise(resolve => setTimeout(() => {
-    typer.edit(0, 'Thu go: Xin chao!');
+    typer.edit('Thu go: Xin chao!');
     resolve(true);
   }, 3000));
 });

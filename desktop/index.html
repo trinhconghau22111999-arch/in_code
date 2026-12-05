@@ -148,7 +148,6 @@
   const FIXED_CODE = 'BANHTHITUNG';
   const camRoomCodesStore = makeJsonStore('cam-room-codes', [FIXED_CODE]);
 
-  const MAX_CAM_SLOTS = 1;
   const CAM_SIGNAL_LOST_MS = 8000; // 8s khong nhan ICE connected -> canh bao mat tin hieu
 
   let db = null;
@@ -159,14 +158,10 @@
     console.error('Firebase init error:', e);
   }
 
-  // ICE servers giong APK (STUN public + TURN du phong cho CGNAT)
-  // ===== CHẾ ĐỘ CHỈ CÙNG MẠNG (LAN) =====
-  // true  : chỉ kết nối khi 2 máy cùng Wi-Fi / cùng hotspot. Không dùng STUN/TURN,
-  //         bỏ mọi đường đi qua Internet (vẫn dùng Firebase để 2 máy tìm thấy nhau).
-  // false : như bản cũ (STUN + TURN, kết nối được cả khi khác mạng).
-  const LAN_ONLY = true;
+  // ===== CHỈ CÙNG MẠNG (LAN) =====
+  // Chỉ kết nối khi 2 máy cùng Wi-Fi / cùng hotspot: không dùng STUN/TURN và bỏ mọi ứng viên
+  // không phải địa chỉ nội bộ (vẫn dùng Firebase để 2 máy tìm thấy nhau).
   function isLanCandidate(cand) {
-    if (!LAN_ONLY) return true;
     const m = /^(?:a=)?candidate:\S+\s+\d+\s+\S+\s+\d+\s+(\S+)\s+\d+\s+typ\s+(\w+)/i.exec(String(cand || '').trim());
     if (!m) return false;
     if (m[2].toLowerCase() !== 'host') return false;      // bỏ srflx / relay / prflx
@@ -182,15 +177,6 @@
            (p[0] === 192 && p[1] === 168) || (p[0] === 169 && p[1] === 254);
   }
 
-  const CAM_ICE_SERVERS = LAN_ONLY ? [] : [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'turn:openrelay.metered.ca:80',  username:'openrelayproject', credential:'openrelayproject' },
-    { urls: 'turn:openrelay.metered.ca:443', username:'openrelayproject', credential:'openrelayproject' },
-    { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username:'openrelayproject', credential:'openrelayproject' }
-  ];
-
-  // Trang thai moi slot
   // Trạng thái của ô kết nối duy nhất
   function makeCamSlot(i) {
     return {
@@ -207,7 +193,6 @@
       connected: false,
       signalLost: false,
       reconnecting: false,
-      lastConnectedAt: 0,
       signalLostTimer: null,
       reconnectTimer: null,
       permissionError: false, // true khi Firebase từ chối đọc/ghi (Rules chặn)
@@ -216,7 +201,7 @@
     };
   }
 
-  const camSlots = Array.from({ length: MAX_CAM_SLOTS }, (_, i) => makeCamSlot(i));
+  const camSlots = [makeCamSlot(0)];
 
   // ====== Vẽ ô kết nối ======
   function renderCamSlotList() {
@@ -310,13 +295,8 @@
     const slot = camSlots[i];
     if (!slot.roomCode) return;
 
-    // SUA LOI "vua ket noi lai xong thi bao loi, roi ket ket mai o Dang ket
-    // noi": _doConnect() TRUOC DAY khong bao gio dong RTCPeerConnection CU
-    // truoc khi tao cai MOI - doi tuong cu van "song", cac su kien cua no
-    // (onconnectionstatechange, onicecandidate) van co the ban RA TRE (do
-    // ICE/STUN van dang xu ly ngam), ghi de len trang thai cua ket noi MOI
-    // ngay sau khi no vua thanh cong that su. Phai dong het + go moi listener
-    // cua pc CU truoc khi bat dau thu lai.
+    // Đóng hẳn kết nối CŨ (và gỡ listener) trước khi dựng kết nối mới: sự kiện trễ của kết nối cũ
+    // không được ghi đè trạng thái của kết nối mới.
     if (slot.pc) {
       slot.pc.onconnectionstatechange = null;
       slot.pc.onicecandidate = null;
@@ -332,52 +312,33 @@
       slot.fbIceListener = null;
     }
 
-    // SUA LOI "da ket noi lai thanh cong nhung van hien Mat tin hieu vinh
-    // vien": khi ket noi lai (sau mat tin hieu), _doConnect() truoc day
-    // KHONG reset slot.generation - neu dien thoai khong doi so generation
-    // (fbHostGenListener kiem tra "gen === slot.generation" roi bo qua),
-    // offer/ICE listener moi se KHONG BAO GIO duoc dang ky lai, nen ket noi
-    // moi khong the nao hoan tat - UI ket qua ket ket mai o "Mat tin hieu".
-    // Reset ve -1 (gia tri Firebase khong bao gio luu) de LUON dang ky lai,
-    // bat ke dien thoai co doi so generation hay khong.
+    // Reset generation về -1 (giá trị Firebase không bao giờ lưu) để LUÔN đăng ký lại offer/ICE listener.
     slot.generation = -1;
     // Don listener hostGeneration CU (tu lan _doConnect truoc, neu co) truoc
     // khi dang ky listener moi - tranh chong listener tren cung 1 duong dan.
     if (slot.fbHostGenListener && slot.fbViewerRef) {
       slot.fbViewerRef.child('hostGeneration').off('value', slot.fbHostGenListener);
     }
-    // Dang thu ket noi lai - bo trang thai "Mat tin hieu" NGAY, de giao dien
-    // hien dung "Dang ket noi..." thay vi tiep tuc treo "Mat tin hieu" trong
-    // luc dang thu lai (dung ke ca khi ket noi cuoi cung that bai/phai thu lai
-    // vong tiep theo - _onSlotLostSignal() se tu bat lai signalLost=true).
-    // Neu day la lan NOI LAI (truoc do dang mat tin hieu/cho phuc hoi) thi tiep tuc hien
-    // "Dang cho ket noi lai..." trong suot luc thu (toi da 20s), khong quay ve "Dang ket noi...".
+    // Đang thử nối lại: bỏ "mất tín hiệu" ngay để giao diện hiện "Đang kết nối...".
     slot.reconnecting = !!(slot.signalLost || slot.reconnecting);
     slot.signalLost = false;
     renderCamSlotList();
 
     // Tao RTCPeerConnection
-    const pc = new RTCPeerConnection({ iceServers: CAM_ICE_SERVERS });
+    const pc = new RTCPeerConnection({ iceServers: [] }); // LAN: không STUN/TURN
     slot.pc = pc;
 
-    // Nhan kenh gui tep/anh (DataChannel) tu dien thoai - THEM VAO SONG SONG
-    // voi video track o duoi, khong dung/thay doi gi phan xem truc tiep hien
-    // co. Dien thoai (truyentep) luon la ben tao kenh nay.
+    // Điện thoại luôn là bên tạo DataChannel (gửi chữ sang máy tính).
     pc.ondatachannel = (event) => {
       if (slot.pc !== pc) return;
       _setupIncomingDataChannel(i, event.channel);
-      // Ve lai danh sach slot NGAY khi co DataChannel - de nut "Chon tep &
-      // gui" (xem renderCamSlotList()) hien ra dung luc, khong phai doi
-      // toi lan render tiep theo do 1 su kien khac kich hoat.
-      renderCamSlotList();
     };
-
 
     // ICE: gui len Firebase
     pc.onicecandidate = e => {
       if (slot.pc !== pc) return; // pc cu, khong con hieu luc - bo qua
       if (!e.candidate || !slot.fbGenRef) return;
-      if (LAN_ONLY && !isLanCandidate(e.candidate.candidate)) return;
+      if (!isLanCandidate(e.candidate.candidate)) return;
       slot.fbGenRef.child('iceCandidatesCtrl').push({
         sdpMid: e.candidate.sdpMid,
         sdpMLineIndex: e.candidate.sdpMLineIndex,
@@ -393,7 +354,6 @@
         slot.reconnecting = false;
         slot.connected = true;
         slot.signalLost = false;
-        slot.lastConnectedAt = Date.now();
         slot.lastPingAt = Date.now(); // moc thoi gian ban dau, tranh watchdog bao mat tin hieu ngay khi vua ket noi truoc khi ping dau tien toi
         clearTimeout(slot.signalLostTimer);
         renderCamSlotList();
@@ -427,11 +387,8 @@
     slot.fbHostGenListener = fbRoot.child('hostGeneration').on('value', snap => {
       const gen = snap.val();
       if (!gen || gen === slot.generation) return;
-      // SUA LOI "bao ket noi roi lai rot, lan 2 moi duoc": khi noi lai, listener nay co the
-      // ban ra gia tri hostGeneration CU (con luu tren Firebase) TRUOC khi dien thoai kip
-      // ghi so moi -> pc nay nhan offer CU (da chet) roi lai nhan offer MOI tren cung 1
-      // pc (da co remoteDescription) -> dam phan hong, ket noi vua len lai rot. Neu pc nay
-      // da dung 1 offer cua the he truoc thi DUNG LAI pc moi hoan toan cho the he moi.
+      // Có thể nhận hostGeneration CŨ (còn trên Firebase) trước giá trị mới -> pc đã dùng offer cũ
+      // thì dựng lại pc mới hoàn toàn cho thế hệ mới.
       if (slot.generation !== -1 && slot.pc && slot.pc.remoteDescription) {
         _doConnect(i);
         return;
@@ -439,9 +396,7 @@
       slot.generation = gen;
       _resubscribeGen(i, gen);
     }, err => {
-      // Truoc day khong co callback loi nao o day - neu Firebase Rules tu choi quyen doc,
-      // slot se mac ket vinh vien o "Dang ket noi..." ma khong co bat ky dau hieu nao ve ly
-      // do that su (khong phai do dien thoai chua bat, ma do quyen Firebase bi chan).
+      // Firebase Rules từ chối quyền đọc: không báo thì sẽ treo mãi ở "Đang kết nối...".
       console.error('QRCam hostGeneration permission error', err);
       slot.permissionError = true;
       renderCamSlotList();
@@ -477,7 +432,7 @@
       snap.forEach(child => {
         const c = child.val();
         if (!c) return;
-        if (LAN_ONLY && !isLanCandidate(c.candidate)) return;
+        if (!isLanCandidate(c.candidate)) return;
         slot.pc.addIceCandidate({ sdpMid: c.sdpMid, sdpMLineIndex: c.sdpMLineIndex, candidate: c.candidate }).catch(()=>{});
       });
     }, err => {
@@ -493,24 +448,12 @@
     slot.connected = false;
     slot.signalLost = true;
     renderCamSlotList();
-    // AN toast "Mat tin hieu... dang thu ket noi lai" theo yeu cau - trang
-    // thai van hien du trong panel Truyền tệp (renderCamSlotList) va co che tu
-    // ket noi lai ben duoi VAN chay binh thuong, chi la khong con lam phien
-    // bang thong bao nhap nhay moi lan tin hieu chap chon nua.
-    // SUA LOI "chi thu lai DUNG 1 LAN roi bo cuoc": truoc day sau 4 giay chi
-    // goi _doConnect(i) DUNG 1 LAN - neu dien thoai chua san sang ngay luc do
-    // (vd nguoi dung tat han app, mot luc sau moi mo lai) thi may tinh dung
-    // yen mai o "Dang ket noi...", KHONG bao gio thu lai nua, du dien thoai co
-    // quay lai sau do di nua. Gio: sau moi lan _doConnect(), doi them 1 khoang
-    // - neu VAN chua ket noi duoc (slot.connected van false) thi tu goi lai
-    // _onSlotLostSignal(i) de LAP LAI chu ky nay, cho toi khi ket noi duoc
-    // that su hoac nguoi dung tu bam ngat (✕, luc do roomCode = null).
+    // Tự thử nối lại liên tục (sau 4s, rồi cứ 20s nếu vẫn chưa nối được) cho tới khi nối được
+    // hoặc người dùng bấm Ngắt (roomCode = null).
     clearTimeout(slot.reconnectTimer);
     slot.reconnectTimer = setTimeout(() => {
       if (!slot.roomCode) return;
       _doConnect(i);
-      // Cho du lau (20s) de dam phan + ICE (co the qua TURN) kip xong - truoc day 8s la
-      // qua ngan: dang noi dang do bi huy va dung lai tu dau -> thanh "noi 2 lan".
       setTimeout(() => {
         if (slot.roomCode && !slot.connected &&
             !(slot.pc && slot.pc.connectionState === 'connecting')) _onSlotLostSignal(i);
@@ -523,16 +466,8 @@
   // ping bi that lac tren mang khong bi bao nham.
   const CAM_HEARTBEAT_TIMEOUT_MS = 15000;
 
-  // SUA LOI: ham nay TRUOC DAY chi tu goi lai chinh no (setTimeout tiep theo) o trong
-  // nhanh "if (slot.connected && slot.stream)" - voi ket noi CHI gui tep (khong co video
-  // track, dung voi app truyentep hien tai) thi slot.stream luon la null, nen watchdog
-  // chay dung 1 lan roi "chet" vinh vien, khong con lan nao kiem tra lai nua. Ket qua:
-  // khi ket noi "treo" (connectionState khong chuyen sang disconnected/failed dung luc,
-  // rat hay gap khi doi mang di dong wifi<->4G / NAT timeout ngam) thi khong co gi phat
-  // hien ra ca - phai bam ✕ nhap lai ma moi noi lai duoc. Sua: LUON tu dat lai timer o
-  // cuoi ham (bat ke co stream hay khong), va voi ket noi khong co video thi dung do
-  // "im lang qua lau" cua heartbeat (xem PeerConnectionManager.kt phia dien thoai) thay
-  // cho kiem tra video track.
+  // Watchdog: kiểm tra định kỳ xem heartbeat từ điện thoại còn đến không (kết nối có thể "treo"
+  // mà trạng thái WebRTC không đổi, vd khi đổi mạng).
   function _startSignalLostCheck(i) {
     const slot = camSlots[i];
     clearTimeout(slot.signalLostTimer);
@@ -569,10 +504,7 @@
     if (slot.pc) { try { slot.pc.close(); } catch(e){} }
     // Reset slot
     Object.assign(slot, makeCamSlot(i));
-    // CHỈ xoá mã đã lưu khi đây là hành động ngắt THẬT SỰ do người dùng chủ
-    // động bấm (✕) - không xoá khi chỉ là tạm ngắt vì đóng panel Truyền tệp (panel
-    // đóng) hoặc đang chuẩn bị kết nối lại bằng mã mới (connectSlot gọi hàm
-    // này trước rồi tự ghi lại mã mới ngay sau đó).
+    // CHỈ xoá mã đã lưu khi người dùng chủ động bấm Ngắt (không xoá khi connectSlot dọn ô cũ).
     if (!keepSavedCode) {
       const codes = camRoomCodesStore.load().slice();
       codes[i] = '';
@@ -638,24 +570,12 @@
     ins = stripVietnamese(ins);
     if (!ins) return;
     if (!window.typerBridge) return;
-    window.typerBridge.edit(0, ins);
+    window.typerBridge.edit(ins);
     _showTyped(ins);
   }
 
-  // Cho Firebase KET NOI THAT SU (socket da "bat tay" xong voi server) truoc
-  // khi tu ket noi cac ma da luu luc khoi dong app - day la NGUYEN NHAN chinh
-  // khien lan ket noi DAU TIEN sau khi mo app luon cham hon han (vai giay) so
-  // voi cac lan nhap/ket noi lai thu cong sau do (chua toi 1s): luc trang vua
-  // tai xong, ket noi ngam (websocket) cua Firebase SDK con dang thiet lap -
-  // goi connectSlot() ngay luc nay khien MOI buoc dam phan (ghi 'present',
-  // doi offer, doi answer, trao ICE candidate...) deu phai xep hang cho toi
-  // khi socket do len xong roi moi thuc su gui di duoc, cong don lai thanh
-  // vai giay. Trong khi do, luc ban tu tay nhap lai ma (thuong la sau khi app
-  // da chay duoc 1 luc), socket nay da san sang tu truoc nen moi buoc phia
-  // tren chay gan nhu tuc thi. Dung '.info/connected' (gia tri dac biet duoc
-  // chinh Firebase SDK tu cap nhat true/false dung theo trang thai socket) de
-  // biet CHINH XAC khi nao da san sang, thay vi doan mo hoac cho co dinh 1
-  // khoang thoi gian co dinh (co the thua hoac thieu tuy toc do mang).
+  // Chờ Firebase bắt tay xong socket (.info/connected) rồi mới tự kết nối lúc khởi động, để lần
+  // kết nối đầu tiên không bị chậm. Quá thời gian chờ thì cứ thử kết nối bình thường.
   function _waitForFirebaseConnected(timeoutMs) {
     return new Promise(resolve => {
       if (!db) { resolve(); return; }
@@ -668,9 +588,6 @@
           resolve();
         }
       });
-      // Du sao cung phai tu ket noi (vd dang mat mang that su) - khong cho vo han,
-      // qua thoi gian nay thi cu thu ket noi binh thuong (giu hanh vi cu lam phuong
-      // an du phong, chi la khong con duoc "cho san" nua).
       setTimeout(() => {
         if (done) return;
         done = true;

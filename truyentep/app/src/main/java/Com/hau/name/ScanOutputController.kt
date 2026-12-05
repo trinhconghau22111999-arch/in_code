@@ -28,7 +28,7 @@ class ScanOutputController(private val output: TextView) {
             var attempt = 0
             while (!released) {
                 sent = runCatching {
-                    CameraStreamService.instance?.sendTextEditToAllViewers(0, content + "\n") ?: 0
+                    CameraStreamService.instance?.sendText(content + "\n") ?: 0
                 }.getOrDefault(0)
                 if (sent > 0 || ++attempt >= 20) break
                 try { Thread.sleep(150L) } catch (e: InterruptedException) { break }

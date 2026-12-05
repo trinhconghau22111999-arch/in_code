@@ -73,7 +73,7 @@ function stripVietnamese(str) {
 
 // Biến chuỗi thành danh sách lệnh: chữ thường -> U <mã UTF-16>, xuống dòng -> phím Enter,
 // tab -> phím Tab. Không xoá lùi, không dấu.
-function buildCommands(del, ins) {
+function buildCommands(ins) {
   const cmds = [];
   ins = typeof ins === 'string' ? stripVietnamese(ins).slice(0, MAX_INS_UNITS) : '';
   const parts = ins.split(/(\r\n|\n|\r|\t)/);
@@ -149,10 +149,10 @@ class Typer {
     try { this.proc.stdin.write(cmd + '\n', 'ascii'); } catch (e) {}
   }
 
-  // Gõ `ins` (tham số `del` bị bỏ qua - không còn xoá lùi). Gọi liên tiếp -> chạy đúng thứ tự.
-  edit(del, ins) {
+  // Gõ `ins`. Gọi liên tiếp -> chạy đúng thứ tự.
+  edit(ins) {
     if (!this.supported) return false;
-    const cmds = buildCommands(del, ins);
+    const cmds = buildCommands(ins);
     if (!cmds.length) return true;
     if (!this.proc) this.start();
     for (const c of cmds) {

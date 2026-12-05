@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 // Gõ vào BẤT KỲ ứng dụng nào đang được chọn trên máy tính (xem typer.js trong main process).
 contextBridge.exposeInMainWorld('typerBridge', {
-  edit: (del, ins) => ipcRenderer.send('typing:edit', { del, ins }),
+  edit: (ins) => ipcRenderer.send('typing:edit', { ins }),
   getState: () => ipcRenderer.invoke('typing:get-state'),
   setEnabled: (on) => ipcRenderer.send('typing:set-enabled', !!on),
   test: () => ipcRenderer.invoke('typing:test'),
