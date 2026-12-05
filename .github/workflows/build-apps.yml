@@ -180,3 +180,27 @@ jobs:
         with:
           name: copy-truyentep-apk
           path: copy_truyentep/app/build/outputs/apk/debug/app-debug.apk
+
+  publish-release:
+    name: Đăng 4 file lên Releases
+    needs: [build-windows, build-android, build-copy-windows, build-copy-android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Tải tất cả artifact
+        uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+      - name: Liệt kê file
+        run: ls -la release-files
+      - name: Tạo Release và đính kèm file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" release-files/* \
+            --title "Bản build ${{ github.run_number }} (4 file)" \
+            --notes "Windows installer (in_code), APK (in_code), Windows copy_qrtuxa, APK copy_truyentep" \
+            --repo "${{ github.repository }}"
