@@ -36,7 +36,7 @@ function writeLocalStoreValue(key, value) {
   fs.writeFileSync(localStoreFile(key), JSON.stringify(value, null, 2), 'utf8');
 }
 
-const STORE_KEYS = ['cam-room-codes', 'typing-settings'];
+const STORE_KEYS = ['cam-room-codes', 'cam-viewer-id', 'typing-settings'];
 ipcMain.handle('localstore:get-all', (e, keys) => {
   const result = {};
   for (const key of keys || []) {

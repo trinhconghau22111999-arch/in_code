@@ -14,18 +14,21 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import Com.hau.name.webrtc.PeerConnectionManager
+import Com.hau.name.webrtc.RoomDb
 import Com.hau.name.webrtc.SignalingClient
 import com.google.firebase.database.ChildEventListener
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
-import com.google.firebase.database.FirebaseDatabase
 import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "CameraStreamService"
 
-/** Số máy tính tối đa được phục vụ cùng lúc. */
-private const val MAX_VIEWERS = 4
+/**
+ * Máy tính biến mất (không còn "present") quá khoảng này thì coi là KẾT NỐI MA:
+ * xoá node của nó trên Firebase và giải phóng kênh. Máy tính quay lại trước thời hạn thì huỷ việc xoá.
+ */
+private const val STALE_VIEWER_MS = 45_000L
 
 /** Trạng thái kết nối riêng của từng máy tính đang được phục vụ. */
 private class ViewerConn(val viewerId: String) {
@@ -34,17 +37,19 @@ private class ViewerConn(val viewerId: String) {
     var reconnectAttempt = 0
     var removed = false
     var reconnectRunnable: Runnable? = null
+    /** Hẹn giờ xoá kết nối ma; chỉ có khi máy tính đang vắng mặt (không còn "present"). */
+    var staleRunnable: Runnable? = null
 }
 
 /**
- * Dịch vụ giữ kết nối với máy tính để gửi chữ quét được. CHẠY NỀN như bản trước: là foreground
- * service (có thông báo "Kết thúc"), giữ wake lock để CPU không ngủ, tự bật lại khi hệ thống
- * khởi động lại dịch vụ hoặc sau khi mở máy (BootReceiver). Nhờ vậy mở app ra là đã kết nối sẵn.
+ * Dịch vụ giữ kết nối với máy tính để gửi chữ quét được. CHẠY NỀN: là foreground service
+ * (có thông báo "Kết thúc"), giữ wake lock, tự bật lại khi hệ thống khởi động lại dịch vụ
+ * hoặc sau khi mở máy (BootReceiver).
  * Dừng hẳn khi: bấm Back trong app, bấm "Kết thúc" ở thông báo, hoặc vuốt app khỏi đa nhiệm.
  *
- * Theo dõi danh sách máy tính (rooms/{code}/viewers) trên Firebase — mỗi máy tính xuất hiện được
- * cấp 1 PeerConnection RIÊNG (chỉ có DataChannel), tối đa [MAX_VIEWERS]. Một máy tính rớt mạng
- * thì chỉ kênh của máy đó tự kết nối lại (backoff), không ảnh hưởng các máy khác.
+ * Theo dõi danh sách máy tính (rooms/{code}/viewers) trên Firebase. Mỗi máy tính có 1 kênh WebRTC
+ * riêng, KHÔNG giới hạn số lượng. Một máy tính rớt mạng chỉ tự kết nối lại (backoff) riêng của nó;
+ * một máy tính vắng mặt quá [STALE_VIEWER_MS] sẽ bị xoá như kết nối ma.
  */
 class CameraStreamService : Service() {
 
@@ -207,15 +212,18 @@ class CameraStreamService : Service() {
         stopSelf()
     }
 
+    /** Ref tới danh sách máy tính của phòng cố định. */
+    private fun viewersRef(code: String): DatabaseReference =
+        RoomDb.instance().reference.child("rooms").child(code).child("viewers")
+
     /**
      * Theo dõi danh sách máy tính trên Firebase (rooms/{code}/viewers). Mỗi máy tính MỚI xuất
-     * hiện được cấp 1 kênh kết nối riêng; máy tính rời hẳn thì dọn dẹp và giải phóng chỗ.
+     * hiện được cấp 1 kênh kết nối riêng; máy tính rời hẳn thì dọn dẹp.
      *
-     * Node nào KHÔNG có "present" là rác của máy tính đã tắt đột ngột (Firebase chỉ tự xoá
-     * "present", không xoá cả node) — xoá ngay, không cấp kênh cho nó.
+     * Node nào KHÔNG có "present" là rác của máy tính đã tắt đột ngột — xoá ngay, không cấp kênh.
      */
     private fun watchViewers(code: String) {
-        val ref = FirebaseDatabase.getInstance().reference.child("rooms").child(code).child("viewers")
+        val ref = viewersRef(code)
         viewersListenerRef = ref
         val listener = object : ChildEventListener {
             override fun onChildAdded(snapshot: DataSnapshot, prevKey: String?) {
@@ -224,10 +232,6 @@ class CameraStreamService : Service() {
                 if (!snapshot.hasChild("present")) {
                     Log.d(TAG, "Dọn viewer rác (không có 'present'): $viewerId")
                     snapshot.ref.removeValue()
-                    return
-                }
-                if (viewerConns.size >= MAX_VIEWERS) {
-                    Log.w(TAG, "Đã đủ $MAX_VIEWERS máy tính, bỏ qua máy mới: $viewerId")
                     return
                 }
                 val conn = ViewerConn(viewerId)
@@ -239,7 +243,7 @@ class CameraStreamService : Service() {
                 val viewerId = snapshot.key ?: return
                 val conn = viewerConns.remove(viewerId) ?: return
                 releaseConn(conn)
-                Log.d(TAG, "Máy tính $viewerId đã rời hẳn, giải phóng chỗ")
+                Log.d(TAG, "Máy tính $viewerId đã rời hẳn, giải phóng kênh")
                 notifyStatusListeners()
             }
             override fun onChildChanged(snapshot: DataSnapshot, prevKey: String?) {}
@@ -257,8 +261,11 @@ class CameraStreamService : Service() {
     private fun releaseConn(conn: ViewerConn) {
         conn.removed = true
         conn.reconnectRunnable?.let { handler.removeCallbacks(it) }
+        cancelStale(conn)
         conn.peerConnectionManager?.release()
         conn.signalingClient?.release()
+        conn.peerConnectionManager = null
+        conn.signalingClient = null
     }
 
     /** Mở kênh WebRTC riêng cho 1 máy tính và gửi offer (chỉ có DataChannel). */
@@ -266,8 +273,7 @@ class CameraStreamService : Service() {
         if (stopping || conn.removed) return
         val factory = peerFactory ?: return
 
-        // Chỉ xử lý sự kiện của ĐÚNG kênh hiện tại — sự kiện trễ từ kênh CŨ (đã release)
-        // không được kích hoạt kết nối lại, nhất là huỷ mất kênh MỚI vừa dựng xong.
+        // Chỉ xử lý sự kiện của ĐÚNG kênh hiện tại — sự kiện trễ từ kênh CŨ không được tác động kênh MỚI.
         var sigRef: SignalingClient? = null
         var pcmRef: PeerConnectionManager? = null
         val sigClient = SignalingClient(
@@ -279,8 +285,12 @@ class CameraStreamService : Service() {
                 }
                 override fun onRemoteDisconnected() {
                     if (conn.signalingClient !== sigRef) return
-                    Log.d(TAG, "Máy tính ${conn.viewerId} mất kết nối tạm thời — sẽ tự nối lại")
-                    scheduleReconnectForViewer(code, conn)
+                    Log.d(TAG, "Máy tính ${conn.viewerId} vắng mặt (present biến mất)")
+                    onViewerPresenceLost(code, conn)
+                }
+                override fun onRemotePresent() {
+                    if (conn.signalingClient !== sigRef) return
+                    cancelStale(conn) // máy tính đã quay lại -> không xoá nữa
                 }
             }
         )
@@ -301,7 +311,6 @@ class CameraStreamService : Service() {
                     scheduleReconnectForViewer(code, conn)
                 }
             },
-            // DataChannel thường mở SAU khi PeerConnection báo CONNECTED -> cập nhật lại giao diện.
             onChannelStateChanged = { notifyStatusListeners() }
         )
         pcmRef = pcm
@@ -311,13 +320,48 @@ class CameraStreamService : Service() {
         notifyStatusListeners()
     }
 
-    /** Backoff riêng cho từng máy tính — 1 máy rớt mạng không ảnh hưởng các máy khác. */
+    /** Máy tính vắng mặt: nối lại theo backoff, và hẹn giờ xoá nếu nó không quay lại. */
+    private fun onViewerPresenceLost(code: String, conn: ViewerConn) {
+        if (stopping || conn.removed) return
+        scheduleReconnectForViewer(code, conn)
+        if (conn.staleRunnable != null) return // đã hẹn giờ rồi
+        val r = Runnable {
+            conn.staleRunnable = null
+            removeStaleViewer(code, conn)
+        }
+        conn.staleRunnable = r
+        handler.postDelayed(r, STALE_VIEWER_MS)
+    }
+
+    private fun cancelStale(conn: ViewerConn) {
+        conn.staleRunnable?.let { handler.removeCallbacks(it) }
+        conn.staleRunnable = null
+    }
+
+    /** Xoá kết nối ma: gỡ khỏi danh sách, giải phóng kênh và xoá node của máy tính trên Firebase. */
+    private fun removeStaleViewer(code: String, conn: ViewerConn) {
+        if (stopping || conn.removed) return
+        Log.w(TAG, "Máy tính ${conn.viewerId} không quay lại sau ${STALE_VIEWER_MS / 1000}s — xoá kết nối ma")
+        viewerConns.remove(conn.viewerId, conn)
+        releaseConn(conn)
+        viewersRef(code).child(conn.viewerId).removeValue()
+        notifyStatusListeners()
+    }
+
+    /**
+     * Backoff riêng cho từng máy tính. Việc giải phóng PeerConnection được ĐƯA SANG luồng chính
+     * (không làm trong callback của WebRTC) để tránh treo/crash khi dispose.
+     */
     private fun scheduleReconnectForViewer(code: String, conn: ViewerConn) {
         if (stopping || conn.removed) return
-        conn.peerConnectionManager?.release()
+        val oldPcm = conn.peerConnectionManager
+        val oldSig = conn.signalingClient
         conn.peerConnectionManager = null
-        conn.signalingClient?.release()
         conn.signalingClient = null
+        handler.post {
+            oldPcm?.release()
+            oldSig?.release()
+        }
 
         conn.reconnectRunnable?.let { handler.removeCallbacks(it) }
         val delay = minOf(
@@ -332,7 +376,7 @@ class CameraStreamService : Service() {
     /** Chỉ đánh dấu phòng đã đóng và dọn danh sách máy tính — mã cố định KHÔNG bị xoá. */
     private fun markRoomEnded() {
         roomCode?.let { code ->
-            val roomRef = FirebaseDatabase.getInstance().reference.child("rooms").child(code)
+            val roomRef = RoomDb.instance().reference.child("rooms").child(code)
             roomRef.child("status").setValue("ended")
             roomRef.child("viewers").removeValue()
         }

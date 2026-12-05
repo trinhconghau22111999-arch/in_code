@@ -9,7 +9,9 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        // ID MOI (khac "qr.truyentep" cu) -> Android coi la 1 app hoan toan moi.
+        // ID giu nguyen "qr.truyentep" (da co trong google-services.json). LUU Y: neu app goc
+        // truyentep cung dung ID nay va ky bang khoa khac thi se KHONG cai de len duoc - phai go app goc
+        // truoc, hoac doi sang ID moi VA dang ky package moi tren Firebase (them google-services.json moi).
         applicationId = "qr.truyentep"
         minSdk = 24
         targetSdk = 34

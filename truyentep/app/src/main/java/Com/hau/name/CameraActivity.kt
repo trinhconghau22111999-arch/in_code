@@ -195,7 +195,7 @@ class CameraActivity : AppCompatActivity() {
             putExtra(CameraStreamService.EXTRA_ROOM_CODE, FIXED_ROOM_CODE)
         })
         // Chi cap nhat 2 truong (KHONG ghi de ca node phong) de khong xoa danh sach may tinh dang cho.
-        com.google.firebase.database.FirebaseDatabase.getInstance().reference
+        Com.hau.name.webrtc.RoomDb.instance().reference
             .child("rooms").child(FIXED_ROOM_CODE).updateChildren(
                 mapOf("status" to "waiting", "consentGivenAt" to System.currentTimeMillis())
             ).addOnFailureListener { e ->

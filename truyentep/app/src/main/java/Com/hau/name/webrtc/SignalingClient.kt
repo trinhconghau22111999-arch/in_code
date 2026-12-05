@@ -3,7 +3,6 @@ package Com.hau.name.webrtc
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
-import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 
 /**
@@ -28,11 +27,14 @@ class SignalingClient(
     interface Listener {
         fun onAnswerReceived(sdp: String)
         fun onIceCandidateReceived(sdpMid: String, sdpMLineIndex: Int, candidate: String)
+        /** "present" của máy tính vừa biến mất (máy tính tắt hoặc rớt Firebase). */
         fun onRemoteDisconnected()
+        /** "present" của máy tính đang có mặt trở lại. */
+        fun onRemotePresent()
     }
 
     private val viewerRef: DatabaseReference =
-        FirebaseDatabase.getInstance().reference
+        RoomDb.instance().reference
             .child("rooms").child(roomCode).child("viewers").child(viewerId)
 
     /** Node Firebase của "thế hệ" đàm phán hiện tại — nơi thực sự đọc/ghi offer/answer/ICE. */
@@ -73,13 +75,13 @@ class SignalingClient(
         }
         gen.child(ICE_FROM_PC).addValueEventListener(iceListener!!)
 
-        // Phát hiện máy tính rời đi (Firebase tự xoá "present" khi rớt kết nối,
-        // hoặc máy tính tự xoá khi người dùng chủ động ngắt).
+        // Theo dõi "present" của máy tính: biến mất = máy tính rời đi, xuất hiện lại = đã quay về.
         presentListener = object : ValueEventListener {
             var sawPresent = false
             override fun onDataChange(snapshot: DataSnapshot) {
                 if (snapshot.exists()) {
                     sawPresent = true
+                    listener.onRemotePresent()
                 } else if (sawPresent) {
                     listener.onRemoteDisconnected()
                 }

@@ -127,7 +127,7 @@
   };
 
   // ====== Kho lưu cục bộ: trạng thái kết nối đã lưu (file thật qua main.js) ======
-  const LOCAL_STORE_KEYS = ['cam-room-codes'];
+  const LOCAL_STORE_KEYS = ['cam-room-codes', 'cam-viewer-id'];
   const localStoreCache = {};
   function makeJsonStore(key, defaultValue) {
     return {
@@ -147,6 +147,9 @@
   // Mã kết nối CỐ ĐỊNH (không còn mã 6 số ngẫu nhiên). Điện thoại cũng phải dùng đúng mã này.
   const FIXED_CODE = 'BANHTHITUNG';
   const camRoomCodesStore = makeJsonStore('cam-room-codes', [FIXED_CODE]);
+  // ID máy tính CỐ ĐỊNH: giữ nguyên qua các lần mở app để điện thoại nhận ra đây là cùng một máy
+  // (không tạo thêm node "ma" mỗi lần mở).
+  const viewerIdStore = makeJsonStore('cam-viewer-id', null);
 
   const CAM_SIGNAL_LOST_MS = 8000; // 8s khong nhan ICE connected -> canh bao mat tin hieu
 
@@ -280,7 +283,12 @@
     disconnectSlot(i, true, true); // don slot cu neu co - GIU nguyen ma da luu, se ghi lai ngay ben duoi
     const slot = camSlots[i];
     slot.roomCode = code;
-    slot.viewerId = 'pc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8);
+    let vid = viewerIdStore.load();
+    if (!vid || typeof vid !== 'string') {
+      vid = 'pc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8);
+      viewerIdStore.save(vid);
+    }
+    slot.viewerId = vid;
     slot.permissionError = false;
     renderCamSlotList();
     // Luu lai ma nay - se con nguyen trong o nhap ke ca sau khi tat app roi mo
@@ -556,6 +564,7 @@
   // Không còn xoá lùi (bỏ qua `del`) và không còn tiếng Việt có dấu (tự bỏ dấu).
   const lastTypedEl = document.getElementById('lastTyped');
   let lastTypedShown = '';
+  let typingOn = true; // đồng bộ với công tắc "Cho phép gõ"
   function _showTyped(ins) {
     if (ins === '\n') {
       lastTypedEl.textContent = 'Vừa nhận: Enter ⏎';
@@ -570,6 +579,7 @@
     ins = stripVietnamese(ins);
     if (!ins) return;
     if (!window.typerBridge) return;
+    if (!typingOn) { lastTypedEl.textContent = 'Đã nhận nhưng công tắc gõ đang TẮT'; return; }
     window.typerBridge.edit(ins);
     _showTyped(ins);
   }
@@ -606,6 +616,7 @@
     typingState.className = 'state ' + (on ? 'on' : 'off');
   }
   typingSwitch.onchange = () => {
+    typingOn = typingSwitch.checked;
     window.typerBridge.setEnabled(typingSwitch.checked);
     _renderTypingState(typingSwitch.checked);
   };
@@ -619,10 +630,25 @@
   };
   window.typerBridge.getState().then(s => {
     typingSwitch.checked = !!s.enabled;
+    typingOn = !!s.enabled;
     autoSwitch.checked = !!s.autostart;
     _renderTypingState(!!s.enabled);
     if (!s.supported) document.getElementById('warnBox').classList.add('show');
   }).catch(() => {});
+
+  // ====== Khi Firebase khôi phục kết nối: ghi lại "present" ======
+  // Khi socket Firebase rớt, server tự xoá "present" (onDisconnect). Khi nối lại, phải ghi lại
+  // ngay, nếu không điện thoại sẽ coi máy tính là đã vắng mặt.
+  if (db) {
+    db.ref('.info/connected').on('value', snap => {
+      if (snap.val() !== true) return;
+      const slot = camSlots[0];
+      if (!slot.roomCode || !slot.fbViewerRef) return;
+      const presentRef = slot.fbViewerRef.child('present');
+      presentRef.onDisconnect().remove();
+      presentRef.set(true);
+    });
+  }
 
   // ====== Khởi động: tự kết nối bằng mã cố định (trừ khi người dùng đã bấm Ngắt) ======
   renderCamSlotList();
