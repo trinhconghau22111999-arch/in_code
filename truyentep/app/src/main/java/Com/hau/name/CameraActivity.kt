@@ -89,10 +89,10 @@ class CameraActivity : AppCompatActivity() {
     private var lastBlockedContent: String? = null
 
     private val connectionStatusListener = object : CameraStreamService.ConnectionStatusListener {
-        override fun onConnectionStatusChanged(connectedCount: Int) {
+        override fun onConnectionStatusChanged(connectedCount: Int, summary: String) {
             runOnUiThread {
                 connected = connectedCount > 0
-                scanOutput.setConnected(connected)
+                scanOutput.setStatus(connected, summary)
                 ledStrip.setConnected(connected)
             }
         }
@@ -119,6 +119,7 @@ class CameraActivity : AppCompatActivity() {
         scanOutput.setConnected(false)
         ledStrip = findViewById(R.id.led_strip)
         ledStrip.setConnected(false)
+        ledStrip.setOnClickListener { showDiagnostics() }
 
         previewView = findViewById(R.id.preview)
         freezeView = findViewById(R.id.freeze_view)
@@ -563,6 +564,17 @@ class CameraActivity : AppCompatActivity() {
         cam.cameraControl.enableTorch(torchOn)
         btnTorch.text = if (torchOn) "💡" else "🔦"
         btnTorch.setTextColor(if (torchOn) Color.YELLOW else Color.WHITE)
+    }
+
+    /** Chạm vào thanh đèn: hiện hộp chẩn đoán, chỉ rõ bước đang kẹt. */
+    private fun showDiagnostics() {
+        val text = CameraStreamService.instance?.diagnosticsText()
+            ?: "Dịch vụ kết nối chưa chạy. Hãy mở lại app và kiểm tra thông báo 'Đang chạy nền'."
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Chẩn đoán kết nối")
+            .setMessage(text)
+            .setPositiveButton("Đóng", null)
+            .show()
     }
 
     private fun toast(message: String) {

@@ -15,6 +15,12 @@ class ScanOutputController(private val output: TextView) {
     private val uiHandler = Handler(Looper.getMainLooper())
     @Volatile private var released = false
 
+    /** Như setConnected, nhưng ô trống hiện [text] (tóm tắt trạng thái) thay vì câu mặc định. */
+    fun setStatus(connected: Boolean, text: String) {
+        output.alpha = if (connected) 1f else 0.4f
+        output.hint = if (connected) "Quét mã để gửi sang máy tính" else text
+    }
+
     fun setConnected(connected: Boolean) {
         output.alpha = if (connected) 1f else 0.4f
         output.hint = if (connected) "Quét mã để gửi sang máy tính" else "Chưa kết nối máy tính - chưa quét được"

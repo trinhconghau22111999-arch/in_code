@@ -20,6 +20,7 @@ import com.google.firebase.database.ChildEventListener
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
+import com.google.firebase.database.ValueEventListener
 import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "CameraStreamService"
@@ -39,6 +40,9 @@ private class ViewerConn(val viewerId: String) {
     var reconnectRunnable: Runnable? = null
     /** Hẹn giờ xoá kết nối ma; chỉ có khi máy tính đang vắng mặt (không còn "present"). */
     var staleRunnable: Runnable? = null
+    /** Bước hiện tại của kết nối với máy này (hiển thị trong hộp chẩn đoán). */
+    var phase: String = "Chưa bắt đầu"
+    var phaseAt: Long = System.currentTimeMillis()
 }
 
 /**
@@ -55,14 +59,14 @@ class CameraStreamService : Service() {
 
     /** Lắng nghe số máy tính đang kết nối thành công, cập nhật real-time cho giao diện. */
     interface ConnectionStatusListener {
-        fun onConnectionStatusChanged(connectedCount: Int)
+        fun onConnectionStatusChanged(connectedCount: Int, summary: String)
     }
     private val statusListeners = java.util.concurrent.CopyOnWriteArrayList<ConnectionStatusListener>()
 
     /** Đăng ký lắng nghe — gọi lại NGAY với trạng thái hiện tại để giao diện không bị "trắng". */
     fun addConnectionStatusListener(listener: ConnectionStatusListener) {
         statusListeners.add(listener)
-        listener.onConnectionStatusChanged(connectedViewerCount())
+        listener.onConnectionStatusChanged(connectedViewerCount(), buildSummary())
     }
 
     fun removeConnectionStatusListener(listener: ConnectionStatusListener) {
@@ -75,7 +79,8 @@ class CameraStreamService : Service() {
 
     private fun notifyStatusListeners() {
         val count = connectedViewerCount()
-        handler.post { statusListeners.forEach { it.onConnectionStatusChanged(count) } }
+        val summary = buildSummary()
+        handler.post { statusListeners.forEach { it.onConnectionStatusChanged(count, summary) } }
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -89,6 +94,12 @@ class CameraStreamService : Service() {
     private var stopping = false
     private var viewersWatchStarted = false
     private var sessionCleanedUp = false
+    /** null = chưa biết; true/false theo trạng thái kết nối tới máy chủ Firebase. */
+    private var firebaseOnline: Boolean? = null
+    /** Lỗi quyền đọc phòng (Firebase Rules), null nếu bình thường. */
+    private var rulesError: String? = null
+    private var firebaseConnRef: DatabaseReference? = null
+    private var firebaseConnListener: ValueEventListener? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -117,6 +128,7 @@ class CameraStreamService : Service() {
             viewersWatchStarted = true
             peerFactory = peerFactory ?: PeerConnectionManager.createFactory(this)
             watchViewers(code)
+            watchFirebaseStatus()
         }
         // Bị hệ thống giết thì tự bật lại để giữ kết nối sẵn.
         return START_STICKY
@@ -228,6 +240,7 @@ class CameraStreamService : Service() {
         val listener = object : ChildEventListener {
             override fun onChildAdded(snapshot: DataSnapshot, prevKey: String?) {
                 val viewerId = snapshot.key ?: return
+                rulesError = null
                 if (viewerConns.containsKey(viewerId)) return
                 if (!snapshot.hasChild("present")) {
                     Log.d(TAG, "Dọn viewer rác (không có 'present'): $viewerId")
@@ -252,6 +265,8 @@ class CameraStreamService : Service() {
                 // Thường do Firebase Rules chặn quyền đọc — ghi log để chẩn đoán qua Logcat.
                 Log.e(TAG, "Mất quyền đọc rooms/$code/viewers - kiểm tra lại Firebase Database Rules: " +
                     "${error.code} ${error.message}")
+                rulesError = error.message ?: error.code.toString()
+                notifyStatusListeners()
             }
         }
         viewersChildListener = listener
@@ -272,6 +287,7 @@ class CameraStreamService : Service() {
     private fun connectViewer(code: String, conn: ViewerConn) {
         if (stopping || conn.removed) return
         val factory = peerFactory ?: return
+        setPhase(conn, "Đang đàm phán (gửi offer)")
 
         // Chỉ xử lý sự kiện của ĐÚNG kênh hiện tại — sự kiện trễ từ kênh CŨ không được tác động kênh MỚI.
         var sigRef: SignalingClient? = null
@@ -279,13 +295,17 @@ class CameraStreamService : Service() {
         val sigClient = SignalingClient(
             roomCode = code, viewerId = conn.viewerId,
             listener = object : SignalingClient.Listener {
-                override fun onAnswerReceived(sdp: String) { conn.peerConnectionManager?.handleAnswer(sdp) }
+                override fun onAnswerReceived(sdp: String) {
+                    setPhase(conn, "Đã nhận trả lời, đang nối trực tiếp qua Wi-Fi")
+                    conn.peerConnectionManager?.handleAnswer(sdp)
+                }
                 override fun onIceCandidateReceived(sdpMid: String, sdpMLineIndex: Int, candidate: String) {
                     conn.peerConnectionManager?.addIceCandidate(sdpMid, sdpMLineIndex, candidate)
                 }
                 override fun onRemoteDisconnected() {
                     if (conn.signalingClient !== sigRef) return
                     Log.d(TAG, "Máy tính ${conn.viewerId} vắng mặt (present biến mất)")
+                    setPhase(conn, "Máy tính vắng mặt - chờ quay lại")
                     onViewerPresenceLost(code, conn)
                 }
                 override fun onRemotePresent() {
@@ -301,6 +321,7 @@ class CameraStreamService : Service() {
             factory = factory, signalingClient = sigClient,
             onConnected = {
                 Log.d(TAG, "Đã kết nối với máy tính ${conn.viewerId}")
+                setPhase(conn, "Đã kết nối")
                 conn.reconnectAttempt = 0
                 conn.reconnectRunnable?.let { handler.removeCallbacks(it) }
                 notifyStatusListeners()
@@ -308,6 +329,7 @@ class CameraStreamService : Service() {
             onDisconnected = {
                 if (conn.peerConnectionManager === pcmRef) {
                     Log.d(TAG, "Mất kết nối WebRTC với máy tính ${conn.viewerId} — sẽ tự nối lại")
+                    setPhase(conn, "Mất kết nối - đang thử nối lại")
                     scheduleReconnectForViewer(code, conn)
                 }
             },
@@ -382,6 +404,81 @@ class CameraStreamService : Service() {
         }
     }
 
+    /** Ghi bước hiện tại của 1 máy tính (dùng cho hộp chẩn đoán). */
+    private fun setPhase(conn: ViewerConn, text: String) {
+        conn.phase = text
+        conn.phaseAt = System.currentTimeMillis()
+        notifyStatusListeners()
+    }
+
+    /** Theo dõi kết nối tới máy chủ Firebase, để báo "không có Internet" thay vì im lặng. */
+    private fun watchFirebaseStatus() {
+        val ref = RoomDb.instance().getReference(".info/connected")
+        val l = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                firebaseOnline = snapshot.getValue(Boolean::class.java) == true
+                notifyStatusListeners()
+            }
+            override fun onCancelled(error: DatabaseError) {}
+        }
+        firebaseConnRef = ref
+        firebaseConnListener = l
+        ref.addValueEventListener(l)
+    }
+
+    /** Một dòng tóm tắt, hiển thị ngay trong ô quét. */
+    fun buildSummary(): String {
+        val n = connectedViewerCount()
+        return when {
+            n > 0 -> "Đã kết nối $n máy tính - sẵn sàng quét"
+            firebaseOnline == false -> "Không kết nối được máy chủ - kiểm tra Internet (chạm thanh đèn để xem)"
+            rulesError != null -> "Firebase từ chối quyền đọc phòng (chạm thanh đèn để xem)"
+            viewerConns.isEmpty() -> "Chưa thấy máy tính nào trong phòng (chạm thanh đèn để xem)"
+            else -> "Đang kết nối với máy tính... (chạm thanh đèn để xem)"
+        }
+    }
+
+    /** Nội dung đầy đủ cho hộp chẩn đoán, khi chạm vào thanh đèn. */
+    fun diagnosticsText(): String {
+        val sb = StringBuilder()
+        sb.append("Máy chủ Firebase: ")
+        sb.append(when (firebaseOnline) {
+            true -> "đã kết nối"
+            false -> "CHƯA kết nối"
+            null -> "đang kiểm tra"
+        }).append('\n')
+        sb.append("Quyền đọc phòng ").append(roomCode ?: "-").append(": ")
+        sb.append(rulesError ?: "OK").append('\n')
+        val now = System.currentTimeMillis()
+        if (viewerConns.isEmpty()) {
+            sb.append("Máy tính: chưa có máy tính nào bật Kết nối trong phòng này.\n")
+        } else {
+            sb.append("Máy tính:\n")
+            viewerConns.values.forEach { c ->
+                sb.append("  • ").append(c.viewerId.takeLast(6)).append(": ")
+                    .append(c.phase).append(" (").append((now - c.phaseAt) / 1000).append(" giây)\n")
+            }
+        }
+        sb.append('\n').append(hintText(now))
+        return sb.toString()
+    }
+
+    private fun hintText(now: Long): String = when {
+        firebaseOnline == false ->
+            "Gợi ý: điện thoại không kết nối được máy chủ. Kiểm tra Wi-Fi có Internet không (thử mở một trang web), hoặc bật/tắt lại Wi-Fi."
+        rulesError != null ->
+            "Gợi ý: Firebase Rules đang chặn đọc phòng. Kiểm tra lại quy tắc trong Firebase Console."
+        viewerConns.isEmpty() ->
+            "Gợi ý: trên máy tính, mở app và bấm Kết nối. Cả hai máy đều cần Internet để trao đổi tín hiệu."
+        viewerConns.values.any { it.phase == "Đã kết nối" } ->
+            "Đã kết nối bình thường."
+        viewerConns.values.any { it.phase.startsWith("Đã nhận trả lời") && now - it.phaseAt > 20_000 } ->
+            "Đã trao đổi tín hiệu nhưng KHÔNG nối được trực tiếp qua Wi-Fi. Thường do: (1) Wi-Fi bật cách ly thiết bị (AP/client isolation) hoặc đang dùng Wi-Fi khách; (2) máy tính bật VPN hoặc tường lửa Windows chặn; (3) điện thoại và máy tính khác dải IP. Thử: tắt VPN trên máy tính, cho phép app máy tính qua tường lửa, và dùng cùng một Wi-Fi chính."
+        viewerConns.values.any { now - it.phaseAt > 20_000 } ->
+            "Máy tính chưa trả lời. Kiểm tra app máy tính có đang chạy và đã bấm Kết nối không."
+        else -> "Đang thiết lập kết nối, chờ thêm vài giây."
+    }
+
     /** Chặn dọn dẹp 2 lần (stopSharingNow() rồi onDestroy()) để không giải phóng trùng. */
     private fun cleanupSession() {
         if (sessionCleanedUp) return
@@ -392,6 +489,8 @@ class CameraStreamService : Service() {
         viewersChildListener = null
         viewersListenerRef = null
 
+        firebaseConnListener?.let { firebaseConnRef?.removeEventListener(it) }
+        firebaseConnListener = null
         peerFactory?.dispose()
         peerFactory = null
         wakeLock?.let { if (it.isHeld) it.release() }
