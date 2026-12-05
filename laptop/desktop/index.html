@@ -215,6 +215,7 @@
     if (!gen || gen === curGen) return;
     closePc();
     curGen = gen;
+    logInfo('nhan phien dam phan moi: ' + gen);
     offerSeen = null;
     lastIceSnap = null;
     iceSeen = new Set();
@@ -250,6 +251,7 @@
     myPc.onconnectionstatechange = () => {
       if (pc !== myPc) return;
       const st = myPc.connectionState;
+      logInfo('trang thai WebRTC: ' + st);
       if (st === 'connected') {
         if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
         lastPing = Date.now();
@@ -266,7 +268,7 @@
   function retryNow() {
     if (pc && pc.connectionState === 'connected') return;
     if (!hostGenRef) return;
-    hostGenRef.once('value', (snap) => { curGen = -1; onHostGen(snap.val()); });
+    hostGenRef.once('value', (snap) => { closePc(); curGen = -1; onHostGen(snap.val()); });
   }
 
   async function onOffer(val) {
@@ -312,6 +314,25 @@
       lastTyped.textContent = (typingOn ? 'Vừa gõ: ' : 'Đã nhận (công tắc gõ đang tắt): ') + ins.slice(0, 120);
     }
   }
+
+  // Ghi log thông tin kết nối vào error.log (để chẩn đoán)
+  function logInfo(msg) {
+    try { window.appBridge.logError('info: ' + msg); } catch (_) {}
+  }
+
+  // Watchdog: nếu lâu không kết nối được (ví dụ điện thoại ngắt lâu), tự đăng ký lại "present" và thử lại
+  let lastOkAt = Date.now();
+  setInterval(() => {
+    if (!viewerRef) return;
+    if (pc && pc.connectionState === 'connected') { lastOkAt = Date.now(); return; }
+    if (Date.now() - lastOkAt < 30000) return;
+    lastOkAt = Date.now();
+    logInfo('watchdog: chua ket noi 30s, dang dang ky lai');
+    const p = viewerRef.child('present');
+    p.onDisconnect().remove();
+    p.set(true);
+    retryNow();
+  }, 10000);
 
   // Watchdog: không có ping quá 20 giây thì báo mất tín hiệu
   setInterval(() => {
