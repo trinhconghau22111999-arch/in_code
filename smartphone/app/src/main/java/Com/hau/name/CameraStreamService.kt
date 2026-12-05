@@ -34,6 +34,9 @@ private const val STALE_VIEWER_MS = 45_000L
 /** Số lần nối lại tối đa với cùng một máy tính; sau đó chờ máy tính mở phòng mới. */
 private const val MAX_RECONNECT_ATTEMPTS = 3
 
+/** Thời điểm thử nối lại (sau mỗi lần mất kết nối): 3 lần nằm trong 30 giây. */
+private val RETRY_DELAYS_MS = longArrayOf(5_000L, 10_000L, 15_000L)
+
 /** Trạng thái kết nối riêng của từng máy tính đang được phục vụ. */
 private class ViewerConn(val viewerId: String) {
     var signalingClient: SignalingClient? = null
@@ -349,13 +352,6 @@ class CameraStreamService : Service() {
     private fun onViewerPresenceLost(code: String, conn: ViewerConn) {
         if (stopping || conn.removed) return
         scheduleReconnectForViewer(code, conn)
-        if (conn.staleRunnable != null) return // đã hẹn giờ rồi
-        val r = Runnable {
-            conn.staleRunnable = null
-            removeStaleViewer(code, conn)
-        }
-        conn.staleRunnable = r
-        handler.postDelayed(r, STALE_VIEWER_MS)
     }
 
     private fun cancelStale(conn: ViewerConn) {
@@ -379,12 +375,24 @@ class CameraStreamService : Service() {
      */
     private fun scheduleReconnectForViewer(code: String, conn: ViewerConn) {
         if (conn.reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
-            Log.w(TAG, "Đã thử nối lại ${conn.viewerId} $MAX_RECONNECT_ATTEMPTS lần - dừng, chờ máy tính mở phòng mới")
+            Log.w(TAG, "Đã thử nối lại ${conn.viewerId} $MAX_RECONNECT_ATTEMPTS lần trong 30s - dừng; sau ${STALE_VIEWER_MS / 1000}s sẽ xoá nếu không có phòng mới")
+            val oldPcm = conn.peerConnectionManager
+            val oldSig = conn.signalingClient
+            conn.peerConnectionManager = null
+            conn.signalingClient = null
             handler.post {
-                releaseConn(conn)
-                viewerConns.remove(conn.viewerId, conn)
-                notifyStatusListeners()
+                oldPcm?.release()
+                oldSig?.release()
             }
+            if (conn.staleRunnable == null) {
+                val r = Runnable {
+                    conn.staleRunnable = null
+                    removeStaleViewer(code, conn)
+                }
+                conn.staleRunnable = r
+                handler.postDelayed(r, STALE_VIEWER_MS)
+            }
+            notifyStatusListeners()
             return
         }
         if (stopping || conn.removed) return
@@ -398,10 +406,7 @@ class CameraStreamService : Service() {
         }
 
         conn.reconnectRunnable?.let { handler.removeCallbacks(it) }
-        val delay = minOf(
-            BASE_RECONNECT_DELAY_MS * (1 shl conn.reconnectAttempt.coerceAtMost(5)),
-            MAX_RECONNECT_DELAY_MS
-        )
+        val delay = RETRY_DELAYS_MS[conn.reconnectAttempt]
         conn.reconnectAttempt++
         conn.reconnectRunnable?.let { handler.postDelayed(it, delay) }
         notifyStatusListeners()
