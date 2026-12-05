@@ -406,7 +406,6 @@ class CameraStreamService : Service() {
             conn.retryStartedAt = 0L
             viewerConns.remove(conn.viewerId, conn)
             viewersRef(code).child(conn.viewerId).removeValue()
-            updateNotification()
             notifyStatusListeners()
             return
         }
