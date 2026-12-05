@@ -25,7 +25,9 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "Nhận Nhập Liệu Riêng"
+      "shortcutName": "Nhận Nhập Liệu Riêng",
+      "runAfterFinish": true,
+      "include": "build/installer.nsh"
     }
   }
 }
