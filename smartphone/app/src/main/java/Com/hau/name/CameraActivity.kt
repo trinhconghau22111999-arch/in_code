@@ -502,16 +502,13 @@ class CameraActivity : AppCompatActivity() {
         val row = ScanDayListStore.Row(System.currentTimeMillis(), content, null)
         ScanDayListStore.add(this, row)
         scanListAdapter.insert(row, 0)
-        while (scanListAdapter.count > MAX_LIST_ITEMS) {
-            scanListAdapter.remove(scanListAdapter.getItem(scanListAdapter.count - 1))
-        }
         scanList.setSelection(0)
         return row.id
     }
 
     /** Nap lai danh sach cua HOM NAY tu file (muc cua ngay truoc da bi bo). */
     private fun reloadScanList() {
-        val rows = ScanDayListStore.load(this).take(MAX_LIST_ITEMS)
+        val rows = ScanDayListStore.load(this)
         scanListAdapter.setNotifyOnChange(false)
         scanListAdapter.clear()
         scanListAdapter.addAll(rows)
@@ -796,7 +793,6 @@ class CameraActivity : AppCompatActivity() {
         private const val KEY_ASKED_READ_IMAGES = "asked_read_images"
         /** Cho cam bien ra khung goc sau khi ve zoom 1x (~2-3 khung hinh). */
         private const val SETTLE_MS = 80L
-        private const val MAX_LIST_ITEMS = 500
         /** Cung 1 ma duoc xu ly lai sau ngan nay (ma KHAC thi xu ly ngay). */
         private const val SAME_CODE_COOLDOWN_MS = 800L
         private const val NOT_CONNECTED_TOAST_GAP_MS = 2000L
