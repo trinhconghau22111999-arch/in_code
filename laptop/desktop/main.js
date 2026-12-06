@@ -44,14 +44,11 @@ function writeStore(key, value) {
   fs.writeFileSync(storePath(key), JSON.stringify(value));
 }
 
-function loadTypingSettings() {
-  const s = readStore('typing-settings');
-  if (s && typeof s.enabled === 'boolean') typingEnabled = s.enabled;
-}
+// Công tắc On/Off: mặc định luôn BẬT mỗi lần mở app (không nhớ trạng thái tắt).
 function setTypingEnabled(on) {
   typingEnabled = !!on;
-  try { writeStore('typing-settings', { enabled: typingEnabled }); } catch (e) { logError('settings', e); }
   updateTray();
+  try { if (mainWindow) mainWindow.webContents.send('typing:state', { enabled: typingEnabled }); } catch (e) {}
 }
 
 ipcMain.handle('localstore:get-all', (e, keys) => {
@@ -195,7 +192,6 @@ app.on('window-all-closed', () => {});
 app.whenReady().then(() => {
   if (!gotLock) return;
   try { baseImg = nativeImage.createFromPath(ICON_PATH); } catch (e) { baseImg = null; }
-  loadTypingSettings();
   typer.start();
   try { app.setLoginItemSettings({ openAtLogin: true }); } catch (e) {}
   createWindow();

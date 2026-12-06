@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('typerBridge', {
   edit: (del, ins) => ipcRenderer.send('typing:edit', { del, ins }),
   getState: () => ipcRenderer.invoke('typing:get-state'),
   setEnabled: (on) => ipcRenderer.send('typing:set-enabled', !!on),
+  onState: (cb) => ipcRenderer.on('typing:state', (e, s) => cb(s)),
   setConnState: (s) => ipcRenderer.send('app:conn-state', String(s))
 });
 
