@@ -56,7 +56,8 @@ class ScanSettingsActivity : AppCompatActivity() {
         root.addView(heading("Giới hạn quét trùng lặp"))
         root.addView(body(
             "Khi quét liên tục cùng 1 mã QR/mã vạch nhiều lần liền nhau, chỉ xuất dữ liệu tối đa " +
-                "số lần đặt dưới đây rồi tự dừng (quét mã KHÁC thì đếm lại từ đầu)."
+                "số lần đặt dưới đây rồi tự dừng (quét mã KHÁC thì đếm lại từ đầu). " +
+                "Khi bật chụp ảnh, số này là số lần xuất dữ liệu (mỗi lần xuất cần đọc mã 2 lần)."
         ))
         root.addView(stepperRow(), lpWrap(top = 8))
 
@@ -124,7 +125,8 @@ class ScanSettingsActivity : AppCompatActivity() {
         }
         root.addView(photoToggle, lpWrap(top = 8))
         root.addView(body(
-            "Mỗi lần quét xong, app tự chụp ảnh gốc (không phóng to) và lưu vào thư viện ảnh, " +
+            "Mỗi mã được đọc 2 lần: lần 1 app chụp ảnh gốc (không phóng to) và chưa xuất dữ liệu, " +
+                "lần 2 phải trùng mã lần 1 mới xuất (không chụp thêm). Ảnh lưu vào thư viện ảnh, " +
                 "thư mục Pictures/MayQuet/, tên ảnh = mã + ngày giờ, trên ảnh có in mã và thời gian."
         ))
         root.addView(body("Phóng to khi quét (đưa máy xa hơn vẫn đọc được mã; ảnh chụp vẫn là ảnh gốc):"))

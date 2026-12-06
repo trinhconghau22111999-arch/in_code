@@ -87,6 +87,9 @@ class CameraActivity : AppCompatActivity() {
     private var duplicateStreak = 0
     private var duplicateToastShown = false
     private var lastBlockedContent: String? = null
+    /** Che do chup anh: ma doc lan 1 (cho lan 2 xac nhan) va anh chup luc doc lan 1. */
+    private var pendingContent: String? = null
+    private var pendingShot: Shot? = null
 
     private val connectionStatusListener = object : CameraStreamService.ConnectionStatusListener {
         override fun onConnectionStatusChanged(connectedCount: Int, summary: String) {
@@ -295,6 +298,9 @@ class CameraActivity : AppCompatActivity() {
             camera = null
             imageCapture = null
             capturing = false
+            pendingShot?.sendResult(false)
+            pendingShot = null
+            pendingContent = null
             freezeView.visibility = View.GONE
             try { cameraProvider?.unbindAll() } catch (ignored: Exception) { }
             try { barcodeScanner?.close() } catch (ignored: Exception) { }
@@ -387,16 +393,43 @@ class CameraActivity : AppCompatActivity() {
             return
         }
 
-        // 3) Gioi han quet trung lap: cung 1 ma xuat toi da N lan LIEN TIEP (quet ma KHAC thi dem lai)
+        // 3) Gioi han quet trung lap: cung 1 ma xuat toi da N lan LIEN TIEP (quet ma KHAC thi dem lai).
+        //    Khi bat chup anh moi ma can doc 2 lan (1 lan xuat), nen so lan DOC toi da = N x 2.
+        val photoMode = ScanPhotoSettings.isEnabled(this)
         val isSameAsLast = content == lastScanned
         val duplicateLimit = ScanHistoryStore.getDuplicateLimit(this)
-        if (isSameAsLast && duplicateStreak >= duplicateLimit) {
+        val readLimit = if (photoMode) duplicateLimit * 2 else duplicateLimit
+        if (isSameAsLast && duplicateStreak >= readLimit) {
             if (!duplicateToastShown) {
                 toast("Đã đạt giới hạn quét lặp ($duplicateLimit lần) cho mã này. Quét mã khác để tiếp tục.")
                 duplicateToastShown = true
             }
             return
         }
+
+        // 3b) Che do chup anh: doc lan 1 -> chi chup anh + nho ma (chua xuat); doc lan 2 GIONG ma -> xuat.
+        var confirmedShot: Shot? = null
+        if (photoMode) {
+            if (pendingContent != content) {
+                // Lan 1 (hoac ma khac lan 1 truoc do): bo anh/ma cho cu, chup anh moi, chua xuat.
+                pendingShot?.sendResult(false)
+                duplicateStreak = if (isSameAsLast) duplicateStreak + 1 else 1
+                lastScanned = content
+                duplicateToastShown = false
+                pendingContent = content
+                pendingShot = capturePhotoHidden(content)
+                return
+            }
+            // Lan 2 giong lan 1: dung anh da chup o lan 1 (khong chup them).
+            confirmedShot = pendingShot
+            pendingContent = null
+            pendingShot = null
+        } else {
+            pendingShot?.sendResult(false)
+            pendingContent = null
+            pendingShot = null
+        }
+
         scanFeedback.onScanSuccess()
         val previousScanned = lastScanned
         val previousStreak = duplicateStreak
@@ -405,7 +438,7 @@ class CameraActivity : AppCompatActivity() {
         duplicateToastShown = false
 
         // 4) Gui sang may tinh ngay (kem Enter); thanh cong thi hien ma len o va luu lich su
-        val shot = capturePhotoHidden(content)
+        val shot = if (photoMode) confirmedShot else capturePhotoHidden(content)
         scanOutput.send(content) { ok ->
             if (ok) {
                 scanOutput.show(content)
