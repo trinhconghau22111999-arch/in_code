@@ -28,15 +28,16 @@ object ScanPhotoSaver {
             ContextCompat.checkSelfPermission(c, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
             PackageManager.PERMISSION_GRANTED
 
-    /** Chay tren luong nen. Tra ve true neu luu duoc. */
-    fun save(context: Context, source: Bitmap, code: String): Boolean {
-        if (!hasStoragePermission(context)) return false
+    /** Chay tren luong nen. Tra ve Uri (content://...) cua anh da luu, null neu that bai. */
+    fun save(context: Context, source: Bitmap, code: String): String? {
+        if (!hasStoragePermission(context)) return null
         val now = Date()
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(now)
         val safeCode = code.replace(Regex("[^A-Za-z0-9_-]"), "_").take(60).ifEmpty { "ma" }
         val name = "${safeCode}_$stamp.jpg"
         val bmp = drawOverlay(source, code, SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.US).format(now))
         return try {
+            val result: String?
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, name)
@@ -45,22 +46,30 @@ object ScanPhotoSaver {
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
                 val resolver = context.contentResolver
-                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
                 resolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-                    ?: return false
+                    ?: return null
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
+                result = uri.toString()
             } else {
                 val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), FOLDER)
                 dir.mkdirs()
                 val file = File(dir, name)
                 FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-                MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf("image/jpeg"), null)
+                var scanned: String? = null
+                val latch = java.util.concurrent.CountDownLatch(1)
+                MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf("image/jpeg")) { _, u ->
+                    scanned = u?.toString()
+                    latch.countDown()
+                }
+                latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+                result = scanned
             }
-            true
+            result
         } catch (e: Exception) {
-            false
+            null
         } finally {
             if (bmp !== source) bmp.recycle()
         }

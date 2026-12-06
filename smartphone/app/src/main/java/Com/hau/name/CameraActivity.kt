@@ -60,7 +60,8 @@ class CameraActivity : AppCompatActivity() {
     private lateinit var scanOutput: ScanOutputController
     private lateinit var scanFeedback: ScanFeedback
     private lateinit var scanList: ListView
-    private lateinit var scanListAdapter: ArrayAdapter<String>
+    private lateinit var scanListAdapter: ArrayAdapter<ScanDayListStore.Row>
+    private var pendingPhotoRow: ScanDayListStore.Row? = null
     private var connected = false
     private lateinit var ledStrip: LedStripView
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -132,13 +133,48 @@ class CameraActivity : AppCompatActivity() {
         btnTorch = findViewById(R.id.btn_torch)
 
         // Danh sach ma da quet (phien nay): ma moi nhat luon o tren cung
-        scanListAdapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1) {
+        scanListAdapter = object : ArrayAdapter<ScanDayListStore.Row>(this, 0) {
             override fun getView(position: Int, convertView: android.view.View?, parent: ViewGroup): android.view.View {
-                val v = super.getView(position, convertView, parent) as TextView
-                v.setTextColor(Color.WHITE)
-                v.textSize = 16f
-                v.setPadding(v.paddingLeft, dp(12), v.paddingRight, dp(12))
-                return v
+                val row = getItem(position)!!
+                val box: android.widget.LinearLayout
+                if (convertView is android.widget.LinearLayout) {
+                    box = convertView
+                } else {
+                    box = android.widget.LinearLayout(context).apply {
+                        orientation = android.widget.LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                        setPadding(dp(14), dp(8), dp(10), dp(8))
+                        addView(TextView(context).apply {
+                            setTextColor(Color.WHITE); textSize = 16f
+                        }, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        addView(TextView(context).apply {
+                            setTextColor(0xFFA6A6AD.toInt()); textSize = 13f
+                        }, android.widget.LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { leftMargin = dp(8) })
+                        addView(TextView(context).apply {
+                            text = "Ảnh"; setTextColor(Color.WHITE); textSize = 13f
+                            gravity = android.view.Gravity.CENTER
+                            setBackgroundResource(R.drawable.bg_input_field)
+                            setPadding(dp(12), dp(6), dp(12), dp(6))
+                            isFocusable = false
+                        }, android.widget.LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { leftMargin = dp(8) })
+                    }
+                }
+                (box.getChildAt(0) as TextView).text = row.content
+                (box.getChildAt(1) as TextView).text =
+                    java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(row.id))
+                val photoBtn = box.getChildAt(2) as TextView
+                if (row.photo != null) {
+                    photoBtn.visibility = View.VISIBLE
+                    photoBtn.setOnClickListener { openPhoto(row) }
+                } else {
+                    photoBtn.visibility = View.INVISIBLE
+                    photoBtn.setOnClickListener(null)
+                }
+                return box
             }
         }
         scanList = findViewById(R.id.scan_list)
@@ -188,6 +224,10 @@ class CameraActivity : AppCompatActivity() {
         } else if (requestCode == REQUEST_CODE_CAMERA) {
             startScanner()
             requestStoragePermissionIfNeeded()
+        } else if (requestCode == REQUEST_CODE_READ_IMAGES) {
+            // Du duoc cap hay khong van thu mo: anh do chinh app chup thi thuong van xem duoc.
+            pendingPhotoRow?.photo?.let { viewPhoto(it) }
+            pendingPhotoRow = null
         }
     }
 
@@ -442,9 +482,9 @@ class CameraActivity : AppCompatActivity() {
         scanOutput.send(content) { ok ->
             if (ok) {
                 scanOutput.show(content)
-                addToScanList(content)
+                val rowId = addToScanList(content)
                 ScanHistoryStore.addEntry(this, content)
-                shot?.sendResult(true)
+                shot?.sendResult(true, rowId)
             } else {
                 shot?.sendResult(false)
                 // Gui that bai thi KHONG tinh vao gioi han quet lap, de quet lai duoc ngay.
@@ -457,13 +497,85 @@ class CameraActivity : AppCompatActivity() {
         }
     }
 
-    /** Them ma moi len DAU danh sach va cuon len dau; ma cu nhat bi bo khi vuot gioi han. */
-    private fun addToScanList(content: String) {
-        scanListAdapter.insert(content, 0)
+    /** Them ma moi len DAU danh sach (va luu file de khong mat khi thoat app, giu den 0h ngay mai). Tra ve id muc. */
+    private fun addToScanList(content: String): Long {
+        val row = ScanDayListStore.Row(System.currentTimeMillis(), content, null)
+        ScanDayListStore.add(this, row)
+        scanListAdapter.insert(row, 0)
         while (scanListAdapter.count > MAX_LIST_ITEMS) {
             scanListAdapter.remove(scanListAdapter.getItem(scanListAdapter.count - 1))
         }
         scanList.setSelection(0)
+        return row.id
+    }
+
+    /** Nap lai danh sach cua HOM NAY tu file (muc cua ngay truoc da bi bo). */
+    private fun reloadScanList() {
+        val rows = ScanDayListStore.load(this).take(MAX_LIST_ITEMS)
+        scanListAdapter.setNotifyOnChange(false)
+        scanListAdapter.clear()
+        scanListAdapter.addAll(rows)
+        scanListAdapter.notifyDataSetChanged()
+        scanListAdapter.setNotifyOnChange(true)
+        scanList.setSelection(0)
+    }
+
+    /** Qua 0h thi tu lam moi danh sach (xoa muc cua ngay hom truoc) ngay ca khi app dang mo. */
+    private val midnightRunnable = object : Runnable {
+        override fun run() {
+            reloadScanList()
+            scheduleMidnightReload()
+        }
+    }
+
+    private fun scheduleMidnightReload() {
+        mainHandler.removeCallbacks(midnightRunnable)
+        val delay = ScanDayListStore.startOfTomorrow() - System.currentTimeMillis() + 500L
+        mainHandler.postDelayed(midnightRunnable, delay.coerceAtLeast(1000L))
+    }
+
+    private fun updateRowPhoto(id: Long, photo: String) {
+        for (i in 0 until scanListAdapter.count) {
+            val r = scanListAdapter.getItem(i) ?: continue
+            if (r.id == id) {
+                scanListAdapter.remove(r)
+                scanListAdapter.insert(r.copy(photo = photo), i)
+                break
+            }
+        }
+    }
+
+    /** Bam "Anh": xin quyen doc anh (lan dau) roi mo anh cua ma do trong thu vien. */
+    private fun openPhoto(row: ScanDayListStore.Row) {
+        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
+        else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED &&
+            !getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(KEY_ASKED_READ_IMAGES, false)
+        ) {
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_ASKED_READ_IMAGES, true).apply()
+            pendingPhotoRow = row
+            ActivityCompat.requestPermissions(this, arrayOf(perm), REQUEST_CODE_READ_IMAGES)
+            return
+        }
+        row.photo?.let { viewPhoto(it) }
+    }
+
+    private fun viewPhoto(uriString: String) {
+        val uri = android.net.Uri.parse(uriString)
+        try {
+            contentResolver.openInputStream(uri)?.close()
+        } catch (e: Exception) {
+            toast("Không tìm thấy ảnh (có thể đã bị xoá hoặc chưa được cấp quyền xem ảnh).")
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "image/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+        } catch (e: Exception) {
+            toast("Không mở được ảnh.")
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -495,17 +607,24 @@ class CameraActivity : AppCompatActivity() {
         private var bmp: Bitmap? = null
         private var captured = false
 
-        @Synchronized fun sendResult(ok: Boolean) { sendOk = ok; tryFinish() }
+        private var rowId = 0L
+
+        @Synchronized fun sendResult(ok: Boolean, id: Long = 0L) { sendOk = ok; rowId = id; tryFinish() }
         @Synchronized fun photoReady(b: Bitmap?) { bmp = b; captured = true; tryFinish() }
 
         private fun tryFinish() {
             if (!captured || sendOk == null) return
             val b = bmp ?: return
             bmp = null
+            val id = rowId
             if (sendOk == true && !photoExecutor.isShutdown) {
                 photoExecutor.execute {
-                    ScanPhotoSaver.save(applicationContext, b, code)
+                    val uri = ScanPhotoSaver.save(applicationContext, b, code)
                     b.recycle()
+                    if (uri != null && id != 0L) {
+                        ScanDayListStore.setPhoto(applicationContext, id, uri)
+                        mainHandler.post { updateRowPhoto(id, uri) }
+                    }
                 }
             } else b.recycle()
         }
@@ -618,10 +737,13 @@ class CameraActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         scanFeedback.reload() // doi am luong o Cai dat co hieu luc ngay
+        reloadScanList()
+        scheduleMidnightReload()
         startScanner()
     }
 
     override fun onPause() {
+        mainHandler.removeCallbacks(midnightRunnable)
         stopScanner()
         super.onPause()
     }
@@ -670,6 +792,8 @@ class CameraActivity : AppCompatActivity() {
         private const val REQUEST_CODE_NOTIF = 2001
         private const val REQUEST_CODE_CAMERA = 2002
         private const val REQUEST_CODE_STORAGE = 2003
+        private const val REQUEST_CODE_READ_IMAGES = 2004
+        private const val KEY_ASKED_READ_IMAGES = "asked_read_images"
         /** Cho cam bien ra khung goc sau khi ve zoom 1x (~2-3 khung hinh). */
         private const val SETTLE_MS = 80L
         private const val MAX_LIST_ITEMS = 500
