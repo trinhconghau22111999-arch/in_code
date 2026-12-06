@@ -7,7 +7,7 @@ const updater = require('./updater');
 
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
-const APP_DATA_DIR = path.join(os.homedir(), '.nhan-nhap-lieu');
+const APP_DATA_DIR = path.join(os.homedir(), '.nhan-nhap-lieu-2');
 const ICON_PATH = path.join(__dirname, 'build', 'icon.ico');
 const STORE_KEYS = ['typing-settings', 'cam-room-codes'];
 const STATUS_COLORS = { off: [120, 120, 120], connecting: [255, 190, 0], connected: [0, 200, 90] };
@@ -125,7 +125,7 @@ function applyStatusVisuals() {
 
 function updateTray() {
   if (!tray) return;
-  tray.setToolTip('Nhận Nhập Liệu - ' + connLabel());
+  tray.setToolTip('Nhận Nhập Liệu 2 - ' + connLabel());
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: connLabel(), enabled: false },
     { type: 'separator' },
@@ -149,7 +149,7 @@ function createWindow() {
   })();
   const opts = {
     width: 540, height: 640, show: false, autoHideMenuBar: true,
-    title: 'Nhận Nhập Liệu',
+    title: 'Nhận Nhập Liệu 2',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

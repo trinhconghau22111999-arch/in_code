@@ -1,7 +1,7 @@
 {
-  "name": "qr-remote-input-browser",
-  "version": "1.0.0",
-  "description": "Trinh duyet desktop nhan du lieu QR tu dien thoai qua Firebase, go truc tiep vao vi tri con tro",
+  "name": "nhan-nhap-lieu-2",
+  "version": "2.0.0",
+  "description": "Nhận Nhập Liệu 2 - nhận chữ từ điện thoại và gõ vào vị trí con trỏ trên máy tính",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -12,8 +12,8 @@
     "electron-builder": "^24.13.3"
   },
   "build": {
-    "appId": "com.h.qrremoteinput.v2",
-    "productName": "Trình Duyệt",
+    "appId": "com.h.nhannhaplieu2",
+    "productName": "Nhận Nhập Liệu 2",
     "files": [
       "**/*",
       "!dist/**"
@@ -24,7 +24,9 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
-    }
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Nhận Nhập Liệu 2"
+    },
+    "artifactName": "NhanNhapLieu2-Setup-${version}.${ext}"
   }
 }

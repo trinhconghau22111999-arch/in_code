@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const APP_DATA_DIR = path.join(os.homedir(), '.nhan-nhap-lieu');
+const APP_DATA_DIR = path.join(os.homedir(), '.nhan-nhap-lieu-2');
 
 // Script PowerShell: đọc từng dòng "<số xoá> <văn bản base64 UTF-16LE>" rồi gõ vào cửa sổ đang chọn.
 const PS_SCRIPT = `$ErrorActionPreference = 'Stop'
