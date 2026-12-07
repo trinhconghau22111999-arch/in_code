@@ -270,7 +270,10 @@ class RemoteKeyboardActivity : AppCompatActivity() {
     private fun buildTopBar(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(barButton("CHUỘT TRÁI", MOUSE_LEFT_FILL, CYAN) { sendClick("left") })
+        addView(barButton("CHUỘT TRÁI", MOUSE_LEFT_FILL, CYAN) {
+            feedback.onKeyPress()
+            sendClick("left")
+        })
         // Giữa hàng: tiêu đề, bên dưới là chữ đang gõ
         val center = LinearLayout(this@RemoteKeyboardActivity).apply {
             orientation = LinearLayout.VERTICAL
@@ -294,7 +297,10 @@ class RemoteKeyboardActivity : AppCompatActivity() {
             addView(echoTv, LinearLayout.LayoutParams(-1, -2))
         }
         addView(center, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(barButton("CHUỘT PHẢI", MOUSE_RIGHT_FILL, PINK) { sendClick("right") })
+        addView(barButton("CHUỘT PHẢI", MOUSE_RIGHT_FILL, PINK) {
+            feedback.onKeyPress()
+            sendClick("right")
+        })
         addView(barButton("✕", CLOSE_FILL, DIM) { finish() })
     }
 
