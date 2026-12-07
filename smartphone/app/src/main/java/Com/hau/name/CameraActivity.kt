@@ -75,6 +75,7 @@ class CameraActivity : AppCompatActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var captureBox: View
     private lateinit var btnCapture: TextView
+    private lateinit var btnCaptureCancel: TextView
     private var captureMode = false
     // Ket qua quet gan nhat + kich thuoc anh ML Kit (da xoay dung chieu) de doi toa do khung chup
     private var lastBarcodes: List<Barcode> = emptyList()
@@ -200,7 +201,8 @@ class CameraActivity : AppCompatActivity() {
         captureBox = findViewById(R.id.capture_box)
         btnCapture = findViewById(R.id.btn_capture)
         btnCapture.setOnClickListener { onCaptureTap() }
-        btnCapture.setOnLongClickListener { cancelCapture(); true }
+        btnCaptureCancel = findViewById(R.id.btn_capture_cancel)
+        btnCaptureCancel.setOnClickListener { cancelCapture() }
         searchInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) { runSearch(); true } else false
         }
@@ -437,7 +439,8 @@ class CameraActivity : AppCompatActivity() {
         if (!captureMode) {
             captureMode = true
             captureBox.visibility = View.VISIBLE
-            toast("Đưa mã vào khung rồi bấm Chụp lần nữa (giữ nút để huỷ)")
+            btnCaptureCancel.visibility = View.VISIBLE
+            toast("Đưa mã vào khung rồi bấm Chụp lần nữa")
             return
         }
         val content = barcodeInCaptureBox()
@@ -454,6 +457,7 @@ class CameraActivity : AppCompatActivity() {
     private fun cancelCapture() {
         captureMode = false
         captureBox.visibility = View.GONE
+        btnCaptureCancel.visibility = View.GONE
     }
 
     /**
@@ -501,7 +505,8 @@ class CameraActivity : AppCompatActivity() {
 
     /** ML Kit tra ket qua tren luong chinh. Khung nao cung duoc xu ly; chi CUNG 1 ma moi phai cho nghi ngan. */
     private fun handleBarcodes(barcodes: List<Barcode>) {
-        if (!scanning || capturing) return
+        // Dang chup ma (khung do hien): chi nhan dien, KHONG gui ma sang may tinh
+        if (!scanning || capturing || captureMode) return
         val content = barcodes.asSequence().mapNotNull { extractBarcodeText(it) }.firstOrNull() ?: return
         val now = SystemClock.elapsedRealtime()
         if (content == lastSeenContent && now - lastSeenAt < SAME_CODE_COOLDOWN_MS) return

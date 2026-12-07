@@ -89,6 +89,23 @@
             android:layout_gravity="center"
             android:background="@drawable/bg_capture_box"
             android:visibility="gone" />
+
+        <!-- Nut Huy: nam ngay duoi khung chup, chi hien khi dang chup ma -->
+        <TextView
+            android:id="@+id/btn_capture_cancel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginTop="64dp"
+            android:background="@drawable/bg_scan_pill"
+            android:paddingStart="16dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="8dp"
+            android:text="Hủy"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:visibility="gone" />
     </FrameLayout>
 
     <!-- Hang: o hien ma vua quet (chi doc) + nut PHIM (ban phim va chuot gui sang may tinh). -->
