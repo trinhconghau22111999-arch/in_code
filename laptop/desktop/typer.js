@@ -55,6 +55,11 @@ public static class KeySender {
     SendInputMouse(1, new MINPUT[] { m }, Marshal.SizeOf(typeof(MINPUT)));
   }
   public static void Move(int dx, int dy) { SendMouse(0x0001, dx, dy); }
+  public static void Scroll(int amount) {
+    MINPUT m = new MINPUT();
+    m.type = 0; m.dwFlags = 0x0800; m.mouseData = unchecked((uint)amount);
+    SendInputMouse(1, new MINPUT[] { m }, Marshal.SizeOf(typeof(MINPUT)));
+  }
   public static void Click(string b) {
     if (b == "right") { SendMouse(0x0008, 0, 0); SendMouse(0x0010, 0, 0); }
     else { SendMouse(0x0002, 0, 0); SendMouse(0x0004, 0, 0); }
@@ -79,6 +84,7 @@ while ($true) {
   $parts = $line.Split(' ')
   if ($parts[0] -eq 'M') { [KeySender]::Move([int]$parts[1], [int]$parts[2]); continue }
   if ($parts[0] -eq 'C') { [KeySender]::Click($parts[1]); continue }
+  if ($parts[0] -eq 'S') { [KeySender]::Scroll([int]$parts[1]); continue }
   $del = [int]$parts[0]
   $txt = ''
   if ($parts.Length -gt 1 -and $parts[1].Length -gt 0) {
@@ -142,6 +148,12 @@ function move(dx, dy) {
   writeLine('M ' + (dx | 0) + ' ' + (dy | 0) + '\n');
 }
 
+// Cuộn dọc: dy là số px từ điện thoại (dương = cuộn lên). Mỗi px = 4 đơn vị, 120 đơn vị = 1 nấc cuộn.
+function scroll(dy) {
+  const amt = Math.max(-500, Math.min(dy | 0, 500));
+  writeLine('S ' + (amt * 4) + '\n');
+}
+
 function click(button) {
   writeLine('C ' + (button === 'right' ? 'right' : 'left') + '\n');
 }
@@ -153,4 +165,4 @@ function stop() {
   pending = [];
 }
 
-module.exports = { start, edit, move, click, stop };
+module.exports = { start, edit, move, click, scroll, stop };

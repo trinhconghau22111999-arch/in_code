@@ -367,6 +367,7 @@
     if (msg.type === 'mouse') {
       if (msg.action === 'move') window.typerBridge.move(msg.dx | 0, msg.dy | 0);
       else if (msg.action === 'click') window.typerBridge.click(msg.button === 'right' ? 'right' : 'left');
+      else if (msg.action === 'scroll') window.typerBridge.scroll(msg.dy | 0);
       return;
     }
     if (msg.type === 'text-edit') {

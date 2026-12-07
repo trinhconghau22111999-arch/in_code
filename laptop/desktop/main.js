@@ -75,6 +75,10 @@ ipcMain.on('mouse:click', (e, b) => {
   if (!typingEnabled) return;
   typer.click(b === 'right' ? 'right' : 'left');
 });
+ipcMain.on('mouse:scroll', (e, dy) => {
+  if (!typingEnabled) return;
+  typer.scroll(dy);
+});
 ipcMain.handle('typing:get-state', () => ({ enabled: typingEnabled }));
 ipcMain.on('typing:set-enabled', (e, on) => setTypingEnabled(on));
 ipcMain.on('app:conn-state', (e, s) => {

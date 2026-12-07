@@ -65,6 +65,8 @@ class RemoteKeyboardActivity : AppCompatActivity() {
     private var pendDx = 0f
     private var pendDy = 0f
     private var moveQueued = false
+    private var pendScroll = 0f
+    private var scrollQueued = false
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -90,6 +92,23 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         if (!moveQueued) {
             moveQueued = true
             ui.postDelayed(flushMove, 16)
+        }
+    }
+
+    private fun queueScroll(dy: Float) {
+        pendScroll += dy
+        if (!scrollQueued) {
+            scrollQueued = true
+            ui.postDelayed(flushScroll, 16)
+        }
+    }
+
+    private val flushScroll = Runnable {
+        scrollQueued = false
+        val iy = pendScroll.roundToInt()
+        pendScroll -= iy
+        if (iy != 0) {
+            send(JSONObject().put("type", "mouse").put("action", "scroll").put("dy", iy))
         }
     }
 
@@ -311,15 +330,19 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         })
     }
 
-    /** Vùng bàn phím: chạm nhẹ = gõ phím; vuốt 1 ngón = di chuyển chuột (phím đang chạm bị huỷ, không gõ).
-     *  Hiệu ứng lướt: khi đang lướt, viền vùng phím sáng lên và có vệt sáng theo ngón tay, mờ dần. */
+    /** Vùng bàn phím: chạm nhẹ = gõ phím; vuốt 1 ngón = di chuyển chuột; vuốt 2 ngón = cuộn trang.
+     *  Phím đang chạm bị huỷ khi bắt đầu vuốt, nên không gõ nhầm. Hiệu ứng: viền sáng khi lướt/cuộn,
+     *  vệt sáng mờ dần theo ngón tay khi di chuyển chuột. */
     private inner class SwipeLayout(ctx: Context) : LinearLayout(ctx) {
         private val slop = ViewConfiguration.get(ctx).scaledTouchSlop * 1.5f
         private var x0 = 0f
         private var y0 = 0f
         private var lastX = 0f
         private var lastY = 0f
-        private var swiping = false
+        private var lastAvgY = 0f
+        private var swiping = false        // 1 ngón: di chuyển chuột
+        private var scrolling = false      // 2 ngón: cuộn
+        private var ignoreUntilUp = false  // vừa nhấc bớt ngón: chờ nhả hết mới nhận cử chỉ mới
 
         private val trail = ArrayDeque<TrailPoint>()
         private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CYAN; style = Paint.Style.FILL }
@@ -338,12 +361,26 @@ class RemoteKeyboardActivity : AppCompatActivity() {
             invalidate()
         }
 
+        private fun avgY(e: MotionEvent): Float {
+            var sum = 0f
+            for (i in 0 until e.pointerCount) sum += e.getY(i)
+            return sum / e.pointerCount
+        }
+
         override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    x0 = e.x; y0 = e.y; lastX = e.x; lastY = e.y; swiping = false
+                    x0 = e.x; y0 = e.y; lastX = e.x; lastY = e.y
+                    swiping = false; scrolling = false; ignoreUntilUp = false
                 }
-                MotionEvent.ACTION_MOVE -> if (!swiping && e.pointerCount == 1 &&
+                MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2 && !ignoreUntilUp) {
+                    swiping = false
+                    scrolling = true
+                    lastAvgY = avgY(e)
+                    invalidate()
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> if (!swiping && !scrolling && !ignoreUntilUp && e.pointerCount == 1 &&
                     (abs(e.x - x0) > slop || abs(e.y - y0) > slop)) {
                     swiping = true
                     lastX = e.x; lastY = e.y
@@ -355,26 +392,46 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
-            if (!swiping) return super.onTouchEvent(e)
             when (e.actionMasked) {
+                MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2 && !ignoreUntilUp) {
+                    swiping = false
+                    scrolling = true
+                    lastAvgY = avgY(e)
+                    invalidate()
+                }
                 MotionEvent.ACTION_MOVE -> {
-                    queueMove((e.x - lastX) * MOUSE_SENS, (e.y - lastY) * MOUSE_SENS)
-                    lastX = e.x; lastY = e.y
-                    addTrail(e.x, e.y)
+                    if (scrolling) {
+                        val avg = avgY(e)
+                        queueScroll(avg - lastAvgY)
+                        lastAvgY = avg
+                        invalidate()
+                    } else if (swiping) {
+                        queueMove((e.x - lastX) * MOUSE_SENS, (e.y - lastY) * MOUSE_SENS)
+                        lastX = e.x; lastY = e.y
+                        addTrail(e.x, e.y)
+                    }
+                }
+                MotionEvent.ACTION_POINTER_UP -> if (e.pointerCount <= 2) {
+                    // Còn 1 ngón: dừng cuộn và chờ nhả hết, không tự chuyển sang di chuyển chuột
+                    scrolling = false
+                    ignoreUntilUp = true
+                    invalidate()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     swiping = false
+                    scrolling = false
+                    ignoreUntilUp = false
                     invalidate()
                 }
             }
-            return true
+            return if (swiping || scrolling) true else super.onTouchEvent(e)
         }
 
         override fun onDraw(c: Canvas) {
             super.onDraw(c)
             val now = SystemClock.uptimeMillis()
             while (trail.isNotEmpty() && now - trail.first().t > TRAIL_MS) trail.removeFirst()
-            if (swiping) {
+            if (swiping || scrolling) {
                 borderPaint.alpha = 180
                 rect.set(dp(2).toFloat(), dp(2).toFloat(), width - dp(2).toFloat(), height - dp(2).toFloat())
                 c.drawRoundRect(rect, dp(12).toFloat(), dp(12).toFloat(), borderPaint)
