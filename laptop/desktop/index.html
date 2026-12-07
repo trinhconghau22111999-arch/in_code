@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; img-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://*.firebasedatabase.app; frame-src 'self' about: https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; img-src 'self' data:">
 <title>Nhận Nhập Liệu 2</title>
 <style>
   body { margin: 0; background: #0b0618; color: #eee; font-family: "Segoe UI", sans-serif; padding: 22px; box-sizing: border-box; }
@@ -180,8 +180,6 @@
   try {
     firebase.initializeApp(FIREBASE_CONFIG);
     db = firebase.database();
-    // Nhiều mạng/tường lửa/antivirus chặn WebSocket tới Firebase -> dùng long-polling (HTTPS thường) để vẫn kết nối được.
-    try { db.INTERNAL.forceLongPolling(); } catch (e2) { logErr('long-polling', e2); }
   } catch (e) {
     logErr('firebase-init', e);
     setConn('off', 'Không khởi động được Firebase');
@@ -207,7 +205,7 @@
   let viewerId = null, viewerRef = null, hostGenRef = null, hostGenCb = null;
   let pc = null, genRef = null, curGen = -1, offerSeen = null, lastIceSnap = null;
   let iceSeen = new Set(), lastPing = 0, retryTimer = null;
-  let wasLinked = false, staleTimer = null;
+  let wasLinked = false, staleTimer = null, probeTimer = null, fbConnected = false;
 
   // Ghi "present" và BÁO LỖI nếu Firebase từ chối (trước đây lỗi bị nuốt nên không biết vì sao điện thoại không thấy máy tính).
   function markPresent(presentRef) {
@@ -416,9 +414,17 @@
   // Khi Firebase kết nối (lần đầu hoặc nối lại): bắt đầu phiên, và ghi lại "present"
   if (db) {
     db.ref('.info/connected').on('value', (snap) => {
+      fbConnected = snap.val() === true;
       if (snap.val() !== true) {
         // Mất Firebase: nếu chưa nối trực tiếp với điện thoại thì báo rõ lý do.
         if (connText.textContent !== 'Đã kết nối điện thoại') setConn('connecting', 'Chưa kết nối được máy chủ Firebase - kiểm tra Internet của máy tính');
+        if (!probeTimer) probeTimer = setTimeout(() => {
+          probeTimer = null;
+          if (fbConnected) return;
+          fetch(FIREBASE_CONFIG.databaseURL + '/.json?shallow=true&limitToFirst=1', { cache: 'no-store' })
+            .then((r) => { setConn('connecting', 'Chưa nối được Firebase (HTTPS tới máy chủ OK, mã ' + r.status + ') - có thể WebSocket bị chặn'); logInfo('probe https ' + r.status); })
+            .catch((e) => { setConn('connecting', 'Chưa nối được Firebase - HTTPS từ app bị chặn (' + ((e && e.message) || 'loi') + ')'); logErr('probe', e); });
+        }, 8000);
         return;
       }
       if (!viewerRef) { startSession(); return; }
