@@ -1,6 +1,9 @@
 package Com.hau.name
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -11,6 +14,12 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
@@ -47,12 +56,25 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         private val MOUSE_RIGHT_FILL = 0xFFAD1457.toInt()  // hồng đậm: chuột phải
         private const val MOUSE_SENS = 1.6f
         private const val TRAIL_MS = 350L   // vệt sáng mờ dần trong 350 ms
+        private val MIC_FILL = 0xFF6A1B9A.toInt()     // tím: nút mic
+        private val MIC_STROKE = 0xFFCE93D8.toInt()
         @Volatile var vnMode = true
     }
 
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var feedback: ScanFeedback
     private val ui = Handler(Looper.getMainLooper())
+
+    // ---- Mic: nhận dạng giọng nói (cách làm như bàn phím key: SpeechRecognizer + khung Huỷ/Nhập/Gửi)
+    private var speech: SpeechRecognizer? = null
+    private var micOpen = false
+    private var micRecognized = ""
+    private lateinit var micPanel: LinearLayout
+    private lateinit var micStatus: TextView
+    private val micPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startMicListening()
+        else Toast.makeText(this, "Cần cấp quyền micro để dùng giọng nói", Toast.LENGTH_SHORT).show()
+    }
 
     private val raw = StringBuilder()
     private var shown = 0
@@ -277,6 +299,122 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         ))
     }
 
+    // ---------------------------------------------------------------- mic (giọng nói)
+
+    /** Bấm MIC: xin quyền micro nếu chưa có, rồi bắt đầu nghe. */
+    private fun onMicTap() {
+        if (micOpen) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "Máy không hỗ trợ nhận dạng giọng nói.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        startMicListening()
+    }
+
+    private fun startMicListening() {
+        if (micOpen) return
+        micOpen = true
+        micRecognized = ""
+        micStatus.text = "Đang nghe..."
+        keys.visibility = View.GONE
+        micPanel.visibility = View.VISIBLE
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (vnMode) "vi-VN" else "en-US")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        }
+        speech?.destroy()
+        speech = SpeechRecognizer.createSpeechRecognizer(this).apply {
+            setRecognitionListener(object : RecognitionListener {
+                override fun onResults(results: Bundle?) {
+                    val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!t.isNullOrBlank()) {
+                        micRecognized = t
+                        micStatus.text = t
+                    }
+                }
+                override fun onError(error: Int) { closeMic() }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!t.isNullOrBlank()) {
+                        micStatus.text = t
+                        micRecognized = t
+                    }
+                }
+                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            startListening(intent)
+        }
+    }
+
+    private fun closeMic() {
+        speech?.stopListening()
+        speech?.destroy()
+        speech = null
+        micOpen = false
+        micRecognized = ""
+        micPanel.visibility = View.GONE
+        keys.visibility = View.VISIBLE
+    }
+
+    /** Nhập: gửi chữ rồi thêm 1 dấu cách để gõ tiếp. Gửi: gửi chữ rồi bấm Enter. Không có chữ thì không gửi. */
+    private fun sendMicText(pressEnter: Boolean) {
+        val text = micRecognized.trim()
+        if (text.isNotEmpty()) {
+            resetWord()
+            if (pressEnter) {
+                emit(0, text)
+                doEnter()
+            } else {
+                emit(0, "$text ")
+            }
+        }
+        closeMic()
+    }
+
+    private fun micActionButton(label: String, first: Boolean, click: () -> Unit): TextView = TextView(this).apply {
+        text = label
+        setTextColor(TEXT)
+        gravity = Gravity.CENTER
+        setPadding(dp(8), dp(10), dp(8), dp(10))
+        background = rect(0x552A1F4A, 0xFFCE93D8.toInt())
+        setOnClickListener { click() }
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).also {
+            if (!first) it.marginStart = dp(10)
+        }
+    }
+
+    /** Khung ghi âm: thay chỗ bàn phím khi đang nghe; chữ đang nhận dạng ở trên, 3 nút Huỷ / Nhập / Gửi ở dưới. */
+    private fun buildMicPanel(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setBackgroundColor(0xFF1A0F2E.toInt())
+        visibility = View.GONE
+        micStatus = TextView(this@RemoteKeyboardActivity).apply {
+            text = "Đang nghe..."
+            setTextColor(TEXT)
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        addView(micStatus, LinearLayout.LayoutParams(-1, 0, 1f))
+        addView(LinearLayout(this@RemoteKeyboardActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(micActionButton("Huỷ", first = true) { closeMic() })
+            addView(micActionButton("Nhập", first = false) { sendMicText(pressEnter = false) })
+            addView(micActionButton("Gửi", first = false) { sendMicText(pressEnter = true) })
+        }, LinearLayout.LayoutParams(-1, -2).also { it.setMargins(dp(16), 0, dp(16), dp(12)) })
+    }
+
     // Mỗi nút chuột có nền riêng (khác bàn phím và khác nhau) để nhận biết nhanh
     private fun barButton(label: String, fill: Int, stroke: Int, click: () -> Unit) = TextView(this).apply {
         text = label
@@ -324,6 +462,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
             addView(echoTv, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(8) })
         }
         addView(center, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(barButton("🎤 MIC", MIC_FILL, MIC_STROKE) { onMicTap() })
         addView(barButton("CHUỘT PHẢI", MOUSE_RIGHT_FILL, PINK) {
             feedback.onKeyPress()
             sendClick("right")
@@ -448,6 +587,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         feedback = ScanFeedback(this)
+        micPanel = buildMicPanel()
         window.statusBarColor = BG
         window.navigationBarColor = BG
         keys = SwipeLayout(this).apply {
@@ -460,6 +600,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
             setPadding(dp(8), 0, dp(8), dp(6))   // sát mép trên: nút chuột nằm cận thanh trạng thái
             addView(buildTopBar(), LinearLayout.LayoutParams(-1, -2))
             addView(keys, LinearLayout.LayoutParams(-1, 0, 1f).also { it.topMargin = dp(10) })   // cách hàng nút chuột một chút
+            addView(micPanel, LinearLayout.LayoutParams(-1, 0, 1f).also { it.topMargin = dp(10) })
         }
         setContentView(root)
         rebuild()
@@ -468,6 +609,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
     override fun onDestroy() {
         io.shutdown()
         ui.removeCallbacksAndMessages(null)
+        speech?.destroy()
         feedback.release()
         super.onDestroy()
     }
