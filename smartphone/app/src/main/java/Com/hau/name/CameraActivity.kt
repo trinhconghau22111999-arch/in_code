@@ -70,6 +70,7 @@ class CameraActivity : AppCompatActivity() {
     private var pendingPhotoRow: ScanDayListStore.Row? = null
     private lateinit var searchInput: android.widget.EditText
     private lateinit var searchStatus: TextView
+    private lateinit var btnSearchBack: TextView
     private var searchQuery: String = ""
     private var connected = false
     private lateinit var ledStrip: LedStripView
@@ -201,6 +202,13 @@ class CameraActivity : AppCompatActivity() {
         findViewById<View>(R.id.btn_copy_all).setOnClickListener { copyAllCodes() }
         searchInput = findViewById(R.id.search_input)
         searchStatus = findViewById(R.id.search_status)
+        btnSearchBack = findViewById(R.id.btn_search_back)
+        btnSearchBack.setOnClickListener {
+            // Xoa o tim kiem va quay lai danh sach day du
+            searchQuery = ""
+            searchInput.setText("")
+            reloadScanList()
+        }
         findViewById<View>(R.id.btn_search).setOnClickListener { runSearch() }
         captureBox = findViewById(R.id.capture_box)
         btnCapture = findViewById(R.id.btn_capture)
@@ -699,6 +707,7 @@ class CameraActivity : AppCompatActivity() {
     }
 
     private fun updateSearchStatus() {
+        btnSearchBack.visibility = if (searchQuery.isEmpty()) View.GONE else View.VISIBLE
         if (searchQuery.isEmpty()) {
             searchStatus.visibility = View.GONE
         } else {

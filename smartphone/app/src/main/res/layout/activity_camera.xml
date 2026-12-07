@@ -204,15 +204,39 @@
         android:visibility="gone" />
 
     <!-- Danh sach ma da quet trong phien nay: ma moi nhat nam tren cung, ma cu bi day xuong duoi (cuon xem). -->
-    <ListView
-        android:id="@+id/scan_list"
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:layout_marginTop="12dp"
-        android:background="@drawable/bg_input_field"
-        android:divider="#33FFFFFF"
-        android:dividerHeight="1dp" />
+        android:background="@drawable/bg_input_field">
+
+        <ListView
+            android:id="@+id/scan_list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:divider="#33FFFFFF"
+            android:dividerHeight="1dp"
+            android:paddingBottom="56dp" />
+
+        <!-- Nut Quay lai: chi hien khi dang xem ket qua tim kiem; bam de quay lai danh sach day du. -->
+        <TextView
+            android:id="@+id/btn_search_back"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_scan_pill"
+            android:paddingStart="24dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="8dp"
+            android:text="Quay lại"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <!-- Nut copy toan bo ma trong danh sach hom nay (moi ma 1 dong). -->
     <TextView
