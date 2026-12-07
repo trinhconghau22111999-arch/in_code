@@ -366,17 +366,12 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         keys.visibility = View.VISIBLE
     }
 
-    /** Nhập: gửi chữ rồi thêm 1 dấu cách để gõ tiếp. Gửi: gửi chữ rồi bấm Enter. Không có chữ thì không gửi. */
-    private fun sendMicText(pressEnter: Boolean) {
+    /** Nhập: gửi chữ sang máy tính rồi thêm 1 dấu cách để gõ tiếp. Không có chữ thì không gửi. */
+    private fun sendMicText() {
         val text = micRecognized.trim()
         if (text.isNotEmpty()) {
             resetWord()
-            if (pressEnter) {
-                emit(0, text)
-                doEnter()
-            } else {
-                emit(0, "$text ")
-            }
+            emit(0, "$text ")
         }
         closeMic()
     }
@@ -410,8 +405,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         addView(LinearLayout(this@RemoteKeyboardActivity).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(micActionButton("Huỷ", first = true) { closeMic() })
-            addView(micActionButton("Nhập", first = false) { sendMicText(pressEnter = false) })
-            addView(micActionButton("Gửi", first = false) { sendMicText(pressEnter = true) })
+            addView(micActionButton("Nhập", first = false) { sendMicText() })
         }, LinearLayout.LayoutParams(-1, -2).also { it.setMargins(dp(16), 0, dp(16), dp(12)) })
     }
 
