@@ -85,7 +85,7 @@
         <View
             android:id="@+id/capture_box"
             android:layout_width="230dp"
-            android:layout_height="80dp"
+            android:layout_height="40dp"
             android:layout_gravity="center"
             android:background="@drawable/bg_capture_box"
             android:visibility="gone" />
@@ -96,7 +96,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:layout_marginTop="64dp"
+            android:layout_marginTop="44dp"
             android:background="@drawable/bg_scan_pill"
             android:paddingStart="16dp"
             android:paddingTop="8dp"
