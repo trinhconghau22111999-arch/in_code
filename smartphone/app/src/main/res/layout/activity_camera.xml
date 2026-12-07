@@ -84,7 +84,7 @@
         <!-- Khung chup ma: hien khi bam Chup; lan bam thu hai chi lay ma nam trong khung nay -->
         <View
             android:id="@+id/capture_box"
-            android:layout_width="230dp"
+            android:layout_width="115dp"
             android:layout_height="40dp"
             android:layout_gravity="center"
             android:background="@drawable/bg_capture_box"
