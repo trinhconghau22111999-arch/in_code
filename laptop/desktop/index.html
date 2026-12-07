@@ -180,6 +180,8 @@
   try {
     firebase.initializeApp(FIREBASE_CONFIG);
     db = firebase.database();
+    // Nhiều mạng/tường lửa/antivirus chặn WebSocket tới Firebase -> dùng long-polling (HTTPS thường) để vẫn kết nối được.
+    try { db.INTERNAL.forceLongPolling(); } catch (e2) { logErr('long-polling', e2); }
   } catch (e) {
     logErr('firebase-init', e);
     setConn('off', 'Không khởi động được Firebase');
