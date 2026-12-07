@@ -73,6 +73,14 @@ class CameraActivity : AppCompatActivity() {
 
     // ---- quet ma ----
     private lateinit var previewView: PreviewView
+    private lateinit var captureBox: View
+    private lateinit var btnCapture: TextView
+    private var captureMode = false
+    // Ket qua quet gan nhat + kich thuoc anh ML Kit (da xoay dung chieu) de doi toa do khung chup
+    private var lastBarcodes: List<Barcode> = emptyList()
+    private var lastBarcodesAt = 0L
+    private var lastImageW = 0
+    private var lastImageH = 0
     private lateinit var scanPlaceholder: TextView
     private lateinit var btnTorch: TextView
     private var cameraProvider: ProcessCameraProvider? = null
@@ -189,6 +197,10 @@ class CameraActivity : AppCompatActivity() {
         searchInput = findViewById(R.id.search_input)
         searchStatus = findViewById(R.id.search_status)
         findViewById<View>(R.id.btn_search).setOnClickListener { runSearch() }
+        captureBox = findViewById(R.id.capture_box)
+        btnCapture = findViewById(R.id.btn_capture)
+        btnCapture.setOnClickListener { onCaptureTap() }
+        btnCapture.setOnLongClickListener { cancelCapture(); true }
         searchInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) { runSearch(); true } else false
         }
@@ -398,14 +410,77 @@ class CameraActivity : AppCompatActivity() {
                 imageProxy.close()
                 return
             }
-            val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+            val rot = imageProxy.imageInfo.rotationDegrees
+            val swap = rot == 90 || rot == 270
+            val image = InputImage.fromMediaImage(mediaImage, rot)
+            val upW = if (swap) mediaImage.height else mediaImage.width
+            val upH = if (swap) mediaImage.width else mediaImage.height
             scanner.process(image)
-                .addOnSuccessListener { barcodes -> handleBarcodes(barcodes) }
+                .addOnSuccessListener { barcodes ->
+                    lastImageW = upW
+                    lastImageH = upH
+                    lastBarcodes = barcodes
+                    lastBarcodesAt = SystemClock.elapsedRealtime()
+                    handleBarcodes(barcodes)
+                }
                 .addOnFailureListener { /* bo qua 1 khung loi */ }
                 .addOnCompleteListener { imageProxy.close() }
         } catch (e: Exception) {
             try { imageProxy.close() } catch (ignored: Exception) { }
         }
+    }
+
+    // ============================== NUT CHUP MA ==============================
+
+    /** Lần 1: hiện khung giữa màn hình quét. Lần 2: lấy mã nằm trong khung và dán vào ô dán mã. */
+    private fun onCaptureTap() {
+        if (!captureMode) {
+            captureMode = true
+            captureBox.visibility = View.VISIBLE
+            toast("Đưa mã vào khung rồi bấm Chụp lần nữa (giữ nút để huỷ)")
+            return
+        }
+        val content = barcodeInCaptureBox()
+        if (content.isNullOrEmpty()) {
+            toast("Chưa thấy mã trong khung")
+            return
+        }
+        searchInput.setText(content)
+        searchInput.setSelection(content.length)
+        cancelCapture()
+        toast("Đã dán mã vào ô tìm")
+    }
+
+    private fun cancelCapture() {
+        captureMode = false
+        captureBox.visibility = View.GONE
+    }
+
+    /**
+     * Tìm mã có tâm nằm trong khung chụp. Đổi toạ độ khung (cùng gốc với PreviewView) sang toạ độ ảnh ML Kit,
+     * theo kiểu FILL_CENTER mặc định của PreviewView. Chỉ dùng kết quả quét trong 1 giây gần nhất.
+     */
+    private fun barcodeInCaptureBox(): String? {
+        if (SystemClock.elapsedRealtime() - lastBarcodesAt > 1000L) return null
+        val vw = previewView.width.toFloat()
+        val vh = previewView.height.toFloat()
+        if (lastImageW <= 0 || lastImageH <= 0 || vw <= 0f || vh <= 0f) return null
+        val scale = maxOf(vw / lastImageW, vh / lastImageH)
+        val offX = (vw - lastImageW * scale) / 2f
+        val offY = (vh - lastImageH * scale) / 2f
+        val left = (captureBox.left - offX) / scale
+        val top = (captureBox.top - offY) / scale
+        val right = (captureBox.right - offX) / scale
+        val bottom = (captureBox.bottom - offY) / scale
+        for (b in lastBarcodes) {
+            val bb = b.boundingBox ?: continue
+            val cx = bb.exactCenterX()
+            val cy = bb.exactCenterY()
+            if (cx in left..right && cy in top..bottom) {
+                return extractBarcodeText(b)
+            }
+        }
+        return null
     }
 
     /** Uu tien rawValue, roi displayValue, cuoi cung giai ma rawBytes (UTF-8, loi thi ISO-8859-1). */

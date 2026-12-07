@@ -81,6 +81,14 @@
             android:text="🔦"
             android:textColor="#FFFFFF"
             android:textSize="16sp" />
+        <!-- Khung chup ma: hien khi bam Chup; lan bam thu hai chi lay ma nam trong khung nay -->
+        <View
+            android:id="@+id/capture_box"
+            android:layout_width="230dp"
+            android:layout_height="80dp"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_capture_box"
+            android:visibility="gone" />
     </FrameLayout>
 
     <!-- Hang: o hien ma vua quet (chi doc) + nut PHIM (ban phim va chuot gui sang may tinh). -->
@@ -138,6 +146,20 @@
             android:padding="12dp"
             android:textColor="#FFFFFF"
             android:textColorHint="#707070"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/btn_capture"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_scan_pill"
+            android:paddingStart="16dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="12dp"
+            android:text="Chụp"
+            android:textColor="#FFFFFF"
             android:textSize="16sp" />
 
         <TextView
