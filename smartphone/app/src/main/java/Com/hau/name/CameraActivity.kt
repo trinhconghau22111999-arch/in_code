@@ -466,6 +466,13 @@ class CameraActivity : AppCompatActivity() {
         captureRequested = true   // khung tiếp theo sẽ được quét, xem trong analyzeFrame
     }
 
+    /** Nut Chup an/hien theo Cai dat. Khi an thi huy luon che do chup dang mo. */
+    private fun applyCaptureButtonVisibility() {
+        val show = CaptureButtonSettings.isVisible(this)
+        btnCapture.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) cancelCapture()
+    }
+
     private fun cancelCapture() {
         captureMode = false
         captureRequested = false
@@ -935,6 +942,7 @@ class CameraActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         scanFeedback.reload() // doi am luong o Cai dat co hieu luc ngay
+        applyCaptureButtonVisibility()
         reloadScanList()
         scheduleMidnightReload()
         startScanner()

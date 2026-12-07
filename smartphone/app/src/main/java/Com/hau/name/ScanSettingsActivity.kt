@@ -36,6 +36,7 @@ class ScanSettingsActivity : AppCompatActivity() {
     private lateinit var historyCount: TextView
     private lateinit var autoClearRow: LinearLayout
     private lateinit var photoToggle: TextView
+    private lateinit var captureBtnToggle: TextView
     private lateinit var zoomRow: LinearLayout
     private lateinit var feedback: ScanFeedback
 
@@ -102,6 +103,22 @@ class ScanSettingsActivity : AppCompatActivity() {
         }
         root.addView(updateStatus, lpWrap(top = 8))
         root.addView(actionButton("KIỂM TRA VÀ CẬP NHẬT", light = false) { updateFlow() }, lpWrap(top = 8))
+
+        // ---------- Nut Chup tren man quet (mac dinh an) ----------
+        root.addView(heading("Nút Chụp trên màn quét"))
+        captureBtnToggle = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = box(CARD, 12, ACCENT)
+            setOnClickListener {
+                CaptureButtonSettings.setVisible(this@ScanSettingsActivity, !CaptureButtonSettings.isVisible(this@ScanSettingsActivity))
+                refreshCaptureBtn()
+            }
+        }
+        root.addView(captureBtnToggle, lpWrap(top = 8))
+        root.addView(body("Mặc định ẩn. Bật để hiện nút Chụp: bấm Chụp để hiện khung, bấm Chụp lần nữa để đọc chữ trong khung và dán mã vào ô tìm."))
 
         // ---------- Chup anh khi quet ----------
         root.addView(heading("Chụp ảnh khi quét"))
@@ -193,6 +210,12 @@ class ScanSettingsActivity : AppCompatActivity() {
         refreshAutoClear()
         refreshHistoryCount()
         refreshPhoto()
+        refreshCaptureBtn()
+    }
+
+    private fun refreshCaptureBtn() {
+        val on = CaptureButtonSettings.isVisible(this)
+        captureBtnToggle.text = (if (on) "✅  " else "⬜  ") + "Hiện nút Chụp"
     }
 
     private fun refreshPhoto() {
