@@ -43,6 +43,12 @@ class ScanFeedback(context: Context) {
         playVibrate(getVibrateLevel(appContext))
     }
 
+    /** Phản hồi khi BẤM PHÍM bàn phím: cùng mức bíp/rung với Cài đặt quét, nhưng ngắn hơn để gõ nhanh. */
+    fun onKeyPress() {
+        playBeep(tone, KEY_BEEP_MS)
+        playVibrate(getVibrateLevel(appContext), KEY_VIBRATE_MS)
+    }
+
     fun previewBeep(level: Int) {
         val t = createTone(level) ?: return
         playBeep(t)
@@ -62,11 +68,11 @@ class ScanFeedback(context: Context) {
         return runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, level.coerceIn(1, 100)) }.getOrNull()
     }
 
-    private fun playBeep(t: ToneGenerator?) {
-        runCatching { t?.startTone(ToneGenerator.TONE_PROP_BEEP, BEEP_MS) }
+    private fun playBeep(t: ToneGenerator?, ms: Int = BEEP_MS) {
+        runCatching { t?.startTone(ToneGenerator.TONE_PROP_BEEP, ms) }
     }
 
-    private fun playVibrate(level: Int) {
+    private fun playVibrate(level: Int, ms: Long = VIBRATE_MS) {
         val v = vibrator ?: return
         if (level <= 0) return
         runCatching {
@@ -74,7 +80,7 @@ class ScanFeedback(context: Context) {
                 if (v.hasAmplitudeControl()) {
                     // Cuong do rung that su: bien do 1..255 theo thanh keo.
                     val amp = (level * 255 / 100).coerceIn(1, 255)
-                    v.vibrate(VibrationEffect.createOneShot(VIBRATE_MS, amp))
+                    v.vibrate(VibrationEffect.createOneShot(ms, amp))
                 } else {
                     // May khong chinh duoc cuong do -> thanh keo doi thoi gian rung.
                     val dur = (20 + level * 130 / 100).toLong()
@@ -94,6 +100,8 @@ class ScanFeedback(context: Context) {
         const val DEFAULT_LEVEL = 50
         private const val BEEP_MS = 120
         private const val VIBRATE_MS = 60L
+        private const val KEY_BEEP_MS = 40
+        private const val KEY_VIBRATE_MS = 25L
 
         private fun prefs(c: Context) = c.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 

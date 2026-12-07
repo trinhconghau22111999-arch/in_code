@@ -44,6 +44,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
     }
 
     private val io = Executors.newSingleThreadExecutor()
+    private lateinit var feedback: ScanFeedback
     private val ui = Handler(Looper.getMainLooper())
 
     private val raw = StringBuilder()
@@ -173,7 +174,10 @@ class RemoteKeyboardActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             background = keyBg(base)
-            setOnClickListener { click() }
+            setOnClickListener {
+                feedback.onKeyPress()
+                click()
+            }
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, weight)
                 .also { it.setMargins(dp(2), dp(2), dp(2), dp(2)) }
         }
@@ -192,6 +196,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         val bs = key("⌫", weight, TEAL, 30f) { }
         val repeat = object : Runnable {
             override fun run() {
+                feedback.onKeyPress()
                 backspace()
                 ui.postDelayed(this, 70)
             }
@@ -200,6 +205,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
+                    feedback.onKeyPress()
                     backspace()
                     ui.postDelayed(repeat, 400)
                 }
@@ -320,6 +326,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        feedback = ScanFeedback(this)
         window.statusBarColor = BG
         window.navigationBarColor = BG
         keys = SwipeLayout(this).apply {
@@ -340,6 +347,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
     override fun onDestroy() {
         io.shutdown()
         ui.removeCallbacksAndMessages(null)
+        feedback.release()
         super.onDestroy()
     }
 }
