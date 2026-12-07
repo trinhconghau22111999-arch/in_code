@@ -504,10 +504,14 @@ class CameraActivity : AppCompatActivity() {
         return words.map { it.trim().uppercase() }.firstOrNull { isOrderCode(it) }
     }
 
-    private fun isOrderCode(s: String): Boolean =
-        s.length in 6..20 &&
-            s.all { it in 'A'..'Z' || it in '0'..'9' } &&
-            s.any { it in 'A'..'Z' } && s.any { it in '0'..'9' }
+    /** Mã đơn: phần gốc 6-20 ký tự in hoa + số (có cả chữ lẫn số), có thể kèm đuôi _1, _2... */
+    private val orderCodeRegex = Regex("^[A-Z0-9]{6,20}([_-][0-9]{1,3})?$")
+
+    private fun isOrderCode(s: String): Boolean {
+        if (!orderCodeRegex.matches(s)) return false
+        val base = s.substringBefore('_').substringBefore('-')
+        return base.any { it in 'A'..'Z' } && base.any { it in '0'..'9' }
+    }
 
     /** Uu tien rawValue, roi displayValue, cuoi cung giai ma rawBytes (UTF-8, loi thi ISO-8859-1). */
     private fun extractBarcodeText(barcode: Barcode): String? {
