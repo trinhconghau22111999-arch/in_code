@@ -474,6 +474,7 @@ class CameraActivity : AppCompatActivity() {
         searchInput.setText(code)
         searchInput.setSelection(code.length)
         cancelCapture()
+        scanFeedback.onKeyPress()   // rung + bíp nhẹ 1 cái khi chụp xong (theo mức Cài đặt quét)
         toast("Đã dán mã: $code")
     }
 
