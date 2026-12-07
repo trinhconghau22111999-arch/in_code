@@ -457,6 +457,13 @@ class CameraActivity : AppCompatActivity() {
         captureRequested = true   // khung tiếp theo sẽ được quét, xem trong analyzeFrame
     }
 
+    private fun cancelCapture() {
+        captureMode = false
+        captureRequested = false
+        captureBox.visibility = View.GONE
+        btnCaptureCancel.visibility = View.GONE
+    }
+
     /** Chay tren luong chinh, sau khi doc chu cua dung 1 khung duoc yeu cau. */
     private fun onCaptureText(text: Text) {
         val code = findCodeInCaptureBox(text)
