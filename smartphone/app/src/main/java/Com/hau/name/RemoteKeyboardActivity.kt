@@ -352,9 +352,9 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setPadding(dp(8), 0, dp(8), dp(6))   // sát mép trên: nút chuột nằm cận thanh trạng thái
             addView(buildTopBar(), LinearLayout.LayoutParams(-1, -2))
-            addView(keys, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(keys, LinearLayout.LayoutParams(-1, 0, 1f).also { it.topMargin = dp(10) })   // cách hàng nút chuột một chút
         }
         setContentView(root)
         rebuild()
