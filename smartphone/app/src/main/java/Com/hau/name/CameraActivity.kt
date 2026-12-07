@@ -544,14 +544,14 @@ class CameraActivity : AppCompatActivity() {
         updateSearchStatus()
     }
 
-    /** Copy toan bo ma trong danh sach hom nay (cu nhat truoc, moi ma 1 dong) vao clipboard. */
+    /** Copy toan bo ma trong danh sach hom nay (moi nhat truoc nhu danh sach tren man hinh, moi ma 1 dong) vao clipboard. */
     private fun copyAllCodes() {
         val rows = ScanDayListStore.load(this)
         if (rows.isEmpty()) {
             toast("Chưa có mã nào để copy.")
             return
         }
-        val text = rows.asReversed().joinToString("\n") { it.content }
+        val text = rows.joinToString("\n") { it.content }
         val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
         cm.setPrimaryClip(android.content.ClipData.newPlainText("ma", text))
         toast("Đã copy ${rows.size} mã.")
