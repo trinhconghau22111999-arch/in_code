@@ -509,16 +509,18 @@ class CameraActivity : AppCompatActivity() {
                 }
             }
         }
-        return words.map { it.trim().uppercase() }.firstOrNull { isOrderCode(it) }
+        val codes = words.map { it.trim().uppercase() }.filter { isOrderCode(it) }
+        // Uu tien ma co chu so (VD GRQ33P9T); neu khong co thi lay ma toan chu (VD GRQPCAHH, GRQCCWHM)
+        return codes.firstOrNull { c -> c.any { it.isDigit() } } ?: codes.firstOrNull()
     }
 
-    /** Mã đơn: phần gốc 6-20 ký tự in hoa + số (có cả chữ lẫn số), có thể kèm đuôi _1, _2... */
+    /** Mã đơn: 6-20 ký tự in hoa hoặc số (có ít nhất 1 chữ), có thể kèm đuôi _1, _2... */
     private val orderCodeRegex = Regex("^[A-Z0-9]{6,20}([_-][0-9]{1,3})?$")
 
     private fun isOrderCode(s: String): Boolean {
         if (!orderCodeRegex.matches(s)) return false
         val base = s.substringBefore('_').substringBefore('-')
-        return base.any { it in 'A'..'Z' } && base.any { it in '0'..'9' }
+        return base.any { it in 'A'..'Z' }
     }
 
     /** Uu tien rawValue, roi displayValue, cuoi cung giai ma rawBytes (UTF-8, loi thi ISO-8859-1). */
