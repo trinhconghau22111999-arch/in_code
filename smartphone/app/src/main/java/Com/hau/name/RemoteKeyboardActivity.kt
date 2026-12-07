@@ -1,0 +1,341 @@
+package Com.hau.name
+
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONObject
+import java.util.concurrent.Executors
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Bàn phím + chuột gửi sang máy tính (chức năng lấy từ DK TV, nối vào luồng của in_code).
+ * - Phím: {"type":"text-edit","del":n,"ins":"..."} -> máy tính xoá n ký tự rồi gõ ins (Enter = ins "\n").
+ * - Vuốt trên bàn phím: {"type":"mouse","action":"move","dx":..,"dy":..}
+ * - Nút CHUỘT TRÁI / CHUỘT PHẢI: {"type":"mouse","action":"click","button":"left"|"right"}
+ */
+class RemoteKeyboardActivity : AppCompatActivity() {
+
+    companion object {
+        private val BG = 0xFF0A0E1A.toInt()
+        private val CYAN = 0xFF00E5FF.toInt()
+        private val PINK = 0xFFFF2E88.toInt()
+        private val TEAL = 0xFF00897B.toInt()
+        private val TEAL_DOWN = 0xFF00C9A7.toInt()
+        private val TEXT = 0xFFFFFFFF.toInt()
+        private val DIM = 0xFF8A93A6.toInt()
+        private const val MOUSE_SENS = 1.6f
+        @Volatile var vnMode = true
+    }
+
+    private val io = Executors.newSingleThreadExecutor()
+    private val ui = Handler(Looper.getMainLooper())
+
+    private val raw = StringBuilder()
+    private var shown = 0
+    private var shift = false
+    private var symbols = false
+    private val echo = StringBuilder()
+    private lateinit var echoTv: TextView
+    private lateinit var keys: LinearLayout
+
+    private var pendDx = 0f
+    private var pendDy = 0f
+    private var moveQueued = false
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    // ---------------------------------------------------------------- gửi sang máy tính
+
+    private fun send(o: JSONObject) {
+        val s = o.toString()
+        io.execute { CameraStreamService.instance?.sendJson(s) }
+    }
+
+    private fun sendText(del: Int, ins: String) {
+        if (del <= 0 && ins.isEmpty()) return
+        send(JSONObject().put("type", "text-edit").put("del", del).put("ins", ins))
+    }
+
+    private fun sendClick(button: String) {
+        send(JSONObject().put("type", "mouse").put("action", "click").put("button", button))
+    }
+
+    private fun queueMove(dx: Float, dy: Float) {
+        pendDx += dx
+        pendDy += dy
+        if (!moveQueued) {
+            moveQueued = true
+            ui.postDelayed(flushMove, 16)
+        }
+    }
+
+    // Gom các điểm vuốt trong 16 ms thành 1 tin để không gửi quá dày; phần lẻ được giữ lại cho lần sau.
+    private val flushMove = Runnable {
+        moveQueued = false
+        val ix = pendDx.roundToInt()
+        val iy = pendDy.roundToInt()
+        pendDx -= ix
+        pendDy -= iy
+        if (ix != 0 || iy != 0) {
+            send(JSONObject().put("type", "mouse").put("action", "move").put("dx", ix).put("dy", iy))
+        }
+    }
+
+    // ---------------------------------------------------------------- gõ
+
+    private fun emit(del: Int, ins: String) {
+        if (del > 0) echo.setLength((echo.length - del).coerceAtLeast(0))
+        echo.append(ins)
+        if (echo.length > 400) echo.delete(0, echo.length - 200)
+        echoTv.text = echo.toString().takeLast(120)
+        sendText(del, ins)
+    }
+
+    private fun resetWord() {
+        raw.setLength(0)
+        shown = 0
+    }
+
+    private fun typeLetter(ch: Char) {
+        val c = if (shift) Character.toUpperCase(ch) else ch
+        if (shift) {
+            shift = false
+            rebuild()
+        }
+        if (!vnMode) {
+            emit(0, c.toString())
+            return
+        }
+        raw.append(c)
+        val out = Telex.compose(raw.toString())
+        emit(shown, out)
+        shown = out.length
+    }
+
+    private fun typeOther(s: String) {
+        resetWord()
+        emit(0, s)
+    }
+
+    private fun backspace() {
+        if (vnMode && raw.isNotEmpty()) {
+            raw.setLength(raw.length - 1)
+            val out = Telex.compose(raw.toString())
+            emit(shown, out)
+            shown = out.length
+        } else {
+            resetWord()
+            emit(1, "")
+        }
+    }
+
+    private fun doEnter() {
+        resetWord()
+        echo.setLength(0)
+        echoTv.text = ""
+        sendText(0, "\n")
+    }
+
+    // ---------------------------------------------------------------- giao diện
+
+    private fun rect(fill: Int, stroke: Int) = GradientDrawable().apply {
+        cornerRadius = dp(8).toFloat()
+        setColor(fill)
+        setStroke(dp(1), stroke)
+    }
+
+    private fun keyBg(base: Int) = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), rect(TEAL_DOWN, CYAN))
+        addState(intArrayOf(), rect(base, 0xFF26A69A.toInt()))
+    }
+
+    private fun key(label: String, weight: Float, base: Int = TEAL, sp: Float = 22f, click: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = sp
+            setTextColor(TEXT)
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = keyBg(base)
+            setOnClickListener { click() }
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, weight)
+                .also { it.setMargins(dp(2), dp(2), dp(2), dp(2)) }
+        }
+
+    private fun spacer(weight: Float) = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, weight)
+    }
+
+    private fun row(vararg items: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        items.forEach { addView(it) }
+        layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+    }
+
+    private fun bsKey(weight: Float): TextView {
+        val bs = key("⌫", weight, TEAL, 30f) { }
+        val repeat = object : Runnable {
+            override fun run() {
+                backspace()
+                ui.postDelayed(this, 70)
+            }
+        }
+        bs.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.isPressed = true
+                    backspace()
+                    ui.postDelayed(repeat, 400)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    ui.removeCallbacks(repeat)
+                }
+            }
+            true
+        }
+        return bs
+    }
+
+    private fun chars(s: String): Array<View> = s.map { c ->
+        if (symbols) key(c.toString(), 1f) { typeOther(c.toString()) }
+        else key((if (shift) Character.toUpperCase(c) else c).toString(), 1f) { typeLetter(c) }
+    }.toTypedArray()
+
+    private fun rebuild() {
+        keys.removeAllViews()
+        keys.addView(row(*"1234567890".map { d -> key(d.toString(), 1f) { typeOther(d.toString()) } }.toTypedArray()))
+        if (!symbols) {
+            keys.addView(row(*chars("qwertyuiop")))
+            keys.addView(row(spacer(0.5f), *chars("asdfghjkl"), spacer(0.5f)))
+            val shiftKey = key("⇧", 1.5f, if (shift) 0xFF7C4DFF.toInt() else TEAL, 30f) {
+                shift = !shift
+                rebuild()
+            }
+            keys.addView(row(shiftKey, *chars("zxcvbnm"), bsKey(1.5f)))
+        } else {
+            keys.addView(row(*chars("@#\$%&*-+()")))
+            keys.addView(row(*chars("!\"':;/_=[]")))
+            keys.addView(row(spacer(1.5f), *chars("~^<>{}|\\"), bsKey(1.5f)))
+        }
+        keys.addView(row(
+            key(if (symbols) "ABC" else "?123", 1.5f, TEAL, 18f) { symbols = !symbols; resetWord(); rebuild() },
+            key(if (vnMode) "VN" else "EN", 1.2f, TEAL, 18f) { vnMode = !vnMode; resetWord(); rebuild() },
+            key(",", 1f) { typeOther(",") },
+            key(if (vnMode) "Tiếng Việt" else "English", 4f, TEAL, 16f) { typeOther(" ") },
+            key(".", 1f) { typeOther(".") },
+            key("?", 1f) { typeOther("?") },
+            key("↵", 1.8f, TEAL, 30f) { doEnter() }
+        ))
+    }
+
+    private fun barButton(label: String, color: Int, click: () -> Unit) = TextView(this).apply {
+        text = label
+        textSize = 11f
+        setTextColor(color)
+        gravity = Gravity.CENTER
+        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        setPadding(dp(10), dp(8), dp(10), dp(8))
+        background = rect(BG, color)
+        setOnClickListener { click() }
+        layoutParams = LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(6) }
+    }
+
+    private fun buildTopBar(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(TextView(this@RemoteKeyboardActivity).apply {
+            text = "GÕ SANG MÁY TÍNH"
+            textSize = 10f
+            setTextColor(DIM)
+            letterSpacing = 0.1f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, LinearLayout.LayoutParams(-2, -2))
+        echoTv = TextView(this@RemoteKeyboardActivity).apply {
+            textSize = 15f
+            setTextColor(CYAN)
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.START
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+        addView(echoTv, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(barButton("CHUỘT TRÁI", PINK) { sendClick("left") })
+        addView(barButton("CHUỘT PHẢI", PINK) { sendClick("right") })
+        addView(barButton("✕", DIM) { finish() })
+    }
+
+    /** Vùng bàn phím: chạm nhẹ = gõ phím; vuốt 1 ngón = di chuyển chuột (phím đang chạm bị huỷ, không gõ). */
+    private inner class SwipeLayout(ctx: Context) : LinearLayout(ctx) {
+        private val slop = ViewConfiguration.get(ctx).scaledTouchSlop * 1.5f
+        private var x0 = 0f
+        private var y0 = 0f
+        private var lastX = 0f
+        private var lastY = 0f
+        private var swiping = false
+
+        override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    x0 = e.x; y0 = e.y; lastX = e.x; lastY = e.y; swiping = false
+                }
+                MotionEvent.ACTION_MOVE -> if (!swiping && e.pointerCount == 1 &&
+                    (abs(e.x - x0) > slop || abs(e.y - y0) > slop)) {
+                    swiping = true
+                    lastX = e.x; lastY = e.y
+                    return true
+                }
+            }
+            return false
+        }
+
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            if (!swiping) return super.onTouchEvent(e)
+            when (e.actionMasked) {
+                MotionEvent.ACTION_MOVE -> {
+                    queueMove((e.x - lastX) * MOUSE_SENS, (e.y - lastY) * MOUSE_SENS)
+                    lastX = e.x; lastY = e.y
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> swiping = false
+            }
+            return true
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
+        keys = SwipeLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), 0, dp(4), dp(4))
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            addView(buildTopBar(), LinearLayout.LayoutParams(-1, dp(48)))
+            addView(keys, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        setContentView(root)
+        rebuild()
+    }
+
+    override fun onDestroy() {
+        io.shutdown()
+        ui.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+}

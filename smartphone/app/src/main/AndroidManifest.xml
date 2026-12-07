@@ -39,6 +39,12 @@
             android:name=".ScanSettingsActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".RemoteKeyboardActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:screenOrientation="sensorLandscape" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

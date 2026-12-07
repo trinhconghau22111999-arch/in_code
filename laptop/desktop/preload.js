@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('typerBridge', {
   edit: (del, ins) => ipcRenderer.send('typing:edit', { del, ins }),
+  move: (dx, dy) => ipcRenderer.send('mouse:move', { dx, dy }),
+  click: (button) => ipcRenderer.send('mouse:click', button),
   getState: () => ipcRenderer.invoke('typing:get-state'),
   setEnabled: (on) => ipcRenderer.send('typing:set-enabled', !!on),
   onState: (cb) => ipcRenderer.on('typing:state', (e, s) => cb(s)),

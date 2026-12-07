@@ -35,6 +35,30 @@ public static class KeySender {
   static void Send(INPUT[] arr) {
     SendInput((uint)arr.Length, arr, Marshal.SizeOf(typeof(INPUT)));
   }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct MINPUT {
+    public uint type;
+    public uint pad0;
+    public int dx;
+    public int dy;
+    public uint mouseData;
+    public uint dwFlags;
+    public uint time;
+    public uint pad1;
+    public IntPtr dwExtraInfo;
+  }
+  [DllImport("user32.dll", SetLastError = true, EntryPoint = "SendInput")]
+  static extern uint SendInputMouse(uint n, MINPUT[] inputs, int size);
+  static void SendMouse(uint flags, int dx, int dy) {
+    MINPUT m = new MINPUT();
+    m.type = 0; m.dx = dx; m.dy = dy; m.dwFlags = flags;
+    SendInputMouse(1, new MINPUT[] { m }, Marshal.SizeOf(typeof(MINPUT)));
+  }
+  public static void Move(int dx, int dy) { SendMouse(0x0001, dx, dy); }
+  public static void Click(string b) {
+    if (b == "right") { SendMouse(0x0008, 0, 0); SendMouse(0x0010, 0, 0); }
+    else { SendMouse(0x0002, 0, 0); SendMouse(0x0004, 0, 0); }
+  }
   public static void Type(int del, string text) {
     for (int k = 0; k < del; k++) Send(new INPUT[] { Key(0x08, 0, 0), Key(0x08, 0, 2) });
     foreach (char c in text) {
@@ -53,6 +77,8 @@ while ($true) {
   $line = [Console]::In.ReadLine()
   if ($line -eq $null) { break }
   $parts = $line.Split(' ')
+  if ($parts[0] -eq 'M') { [KeySender]::Move([int]$parts[1], [int]$parts[2]); continue }
+  if ($parts[0] -eq 'C') { [KeySender]::Click($parts[1]); continue }
   $del = [int]$parts[0]
   $txt = ''
   if ($parts.Length -gt 1 -and $parts[1].Length -gt 0) {
@@ -97,14 +123,27 @@ function flush() {
   }
 }
 
-function edit(del, ins) {
-  const line = String(del) + ' ' + Buffer.from(ins || '', 'utf16le').toString('base64') + '\n';
+function writeLine(line) {
   if (proc && ready) {
     try { proc.stdin.write(line); } catch (e) {}
   } else {
+    if (pending.length > 500) pending.shift();   // chưa sẵn sàng: bỏ bớt dòng cũ (chủ yếu là chuyển chuột)
     pending.push(line);
     if (!proc) start(logger);
   }
+}
+
+function edit(del, ins) {
+  writeLine(String(del) + ' ' + Buffer.from(ins || '', 'utf16le').toString('base64') + '\n');
+}
+
+// Di chuyển chuột tương đối (pixel) và bấm chuột ('left' | 'right') tại vị trí con trỏ hiện tại
+function move(dx, dy) {
+  writeLine('M ' + (dx | 0) + ' ' + (dy | 0) + '\n');
+}
+
+function click(button) {
+  writeLine('C ' + (button === 'right' ? 'right' : 'left') + '\n');
 }
 
 function stop() {
@@ -114,4 +153,4 @@ function stop() {
   pending = [];
 }
 
-module.exports = { start, edit, stop };
+module.exports = { start, edit, move, click, stop };

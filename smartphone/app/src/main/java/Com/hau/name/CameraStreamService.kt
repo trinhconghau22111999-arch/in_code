@@ -201,6 +201,15 @@ class CameraStreamService : Service() {
         return okCount
     }
 
+    /** Gửi 1 tin JSON tới mọi máy tính đang nối (bàn phím, chuột). Gọi từ luồng nền. Trả về số máy đã nhận. */
+    fun sendJson(json: String): Int {
+        val targets = viewerConns.values.mapNotNull { it.peerConnectionManager }
+            .filter { it.isReadyToSend() }
+        var okCount = 0
+        for (pcm in targets) if (pcm.sendJsonMessage(json)) okCount++
+        return okCount
+    }
+
     /** Tách chuỗi thành các đoạn <= [maxLen] ký tự, không cắt đôi cặp ký tự thay thế (emoji). */
     private fun splitTextForSending(text: String, maxLen: Int): List<String> {
         if (text.length <= maxLen) return listOf(text)

@@ -66,6 +66,15 @@ ipcMain.on('typing:edit', (e, payload) => {
   const ins = typeof payload.ins === 'string' ? payload.ins : '';
   typer.edit(del, ins);
 });
+ipcMain.on('mouse:move', (e, p) => {
+  if (!typingEnabled || !p) return;
+  const lim = (v) => Math.max(-2000, Math.min(v | 0, 2000));
+  typer.move(lim(p.dx), lim(p.dy));
+});
+ipcMain.on('mouse:click', (e, b) => {
+  if (!typingEnabled) return;
+  typer.click(b === 'right' ? 'right' : 'left');
+});
 ipcMain.handle('typing:get-state', () => ({ enabled: typingEnabled }));
 ipcMain.on('typing:set-enabled', (e, on) => setTypingEnabled(on));
 ipcMain.on('app:conn-state', (e, s) => {

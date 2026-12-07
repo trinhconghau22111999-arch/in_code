@@ -199,6 +199,9 @@ class CameraActivity : AppCompatActivity() {
             }
         })
 
+        findViewById<TextView>(R.id.btn_phim).setOnClickListener {
+            startActivity(Intent(this, RemoteKeyboardActivity::class.java))
+        }
         findViewById<TextView>(R.id.btn_settings).setOnClickListener {
             startActivity(Intent(this, ScanSettingsActivity::class.java))
         }

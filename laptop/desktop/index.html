@@ -364,6 +364,11 @@
     let msg;
     try { msg = JSON.parse(raw); } catch (e) { return; }
     if (msg.type === 'ping') { lastPing = Date.now(); return; }
+    if (msg.type === 'mouse') {
+      if (msg.action === 'move') window.typerBridge.move(msg.dx | 0, msg.dy | 0);
+      else if (msg.action === 'click') window.typerBridge.click(msg.button === 'right' ? 'right' : 'left');
+      return;
+    }
     if (msg.type === 'text-edit') {
       const del = Math.max(0, Math.min(msg.del | 0, 1000000));
       const ins = typeof msg.ins === 'string' ? msg.ins : '';
