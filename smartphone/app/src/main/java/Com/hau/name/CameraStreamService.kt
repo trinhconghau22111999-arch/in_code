@@ -468,34 +468,8 @@ class CameraStreamService : Service() {
         }).append('\n')
         sb.append("Quyền đọc phòng ").append(roomCode ?: "-").append(": ")
         sb.append(rulesError ?: "OK").append('\n')
-        val now = System.currentTimeMillis()
-        if (viewerConns.isEmpty()) {
-            sb.append("Máy tính: chưa có máy tính nào bật Kết nối trong phòng này.\n")
-        } else {
-            sb.append("Máy tính:\n")
-            viewerConns.values.forEach { c ->
-                sb.append("  • ").append(c.viewerId.takeLast(6)).append(": ")
-                    .append(c.phase).append(" (").append((now - c.phaseAt) / 1000).append(" giây)\n")
-            }
-        }
-        sb.append('\n').append(hintText(now))
+        sb.append("Máy tính: ").append(if (connectedViewerCount() > 0) "Đã kết nối" else "Chưa kết nối")
         return sb.toString()
-    }
-
-    private fun hintText(now: Long): String = when {
-        firebaseOnline == false ->
-            "Gợi ý: điện thoại không kết nối được máy chủ. Kiểm tra Wi-Fi có Internet không (thử mở một trang web), hoặc bật/tắt lại Wi-Fi."
-        rulesError != null ->
-            "Gợi ý: Firebase Rules đang chặn đọc phòng. Kiểm tra lại quy tắc trong Firebase Console."
-        viewerConns.isEmpty() ->
-            "Gợi ý: trên máy tính, mở app và bấm Kết nối. Cả hai máy đều cần Internet để trao đổi tín hiệu."
-        viewerConns.values.any { it.phase == "Đã kết nối" } ->
-            "Đã kết nối bình thường."
-        viewerConns.values.any { it.phase.startsWith("Đã nhận trả lời") && now - it.phaseAt > 20_000 } ->
-            "Đã trao đổi tín hiệu nhưng KHÔNG nối được trực tiếp qua Wi-Fi. Thường do: (1) Wi-Fi bật cách ly thiết bị (AP/client isolation) hoặc đang dùng Wi-Fi khách; (2) máy tính bật VPN hoặc tường lửa Windows chặn; (3) điện thoại và máy tính khác dải IP. Thử: tắt VPN trên máy tính, cho phép app máy tính qua tường lửa, và dùng cùng một Wi-Fi chính."
-        viewerConns.values.any { now - it.phaseAt > 20_000 } ->
-            "Máy tính chưa trả lời. Kiểm tra app máy tính có đang chạy và đã bấm Kết nối không."
-        else -> "Đang thiết lập kết nối, chờ thêm vài giây."
     }
 
     /** Chặn dọn dẹp 2 lần (stopSharingNow() rồi onDestroy()) để không giải phóng trùng. */
