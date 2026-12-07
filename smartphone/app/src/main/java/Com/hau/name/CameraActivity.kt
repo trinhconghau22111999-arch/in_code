@@ -62,6 +62,9 @@ class CameraActivity : AppCompatActivity() {
     private lateinit var scanList: ListView
     private lateinit var scanListAdapter: ArrayAdapter<ScanDayListStore.Row>
     private var pendingPhotoRow: ScanDayListStore.Row? = null
+    private lateinit var searchInput: android.widget.EditText
+    private lateinit var searchStatus: TextView
+    private var searchQuery: String = ""
     private var connected = false
     private lateinit var ledStrip: LedStripView
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -179,6 +182,21 @@ class CameraActivity : AppCompatActivity() {
         }
         scanList = findViewById(R.id.scan_list)
         scanList.adapter = scanListAdapter
+
+        searchInput = findViewById(R.id.search_input)
+        searchStatus = findViewById(R.id.search_status)
+        findViewById<View>(R.id.btn_search).setOnClickListener { runSearch() }
+        searchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) { runSearch(); true } else false
+        }
+        // Xoa het chu trong o thi tu quay ve danh sach day du.
+        searchInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (s.isNullOrBlank() && searchQuery.isNotEmpty()) { searchQuery = ""; reloadScanList() }
+            }
+        })
 
         findViewById<TextView>(R.id.btn_settings).setOnClickListener {
             startActivity(Intent(this, ScanSettingsActivity::class.java))
@@ -501,20 +519,44 @@ class CameraActivity : AppCompatActivity() {
     private fun addToScanList(content: String): Long {
         val row = ScanDayListStore.Row(System.currentTimeMillis(), content, null)
         ScanDayListStore.add(this, row)
-        scanListAdapter.insert(row, 0)
+        if (searchQuery.isEmpty() || matchesSearch(row)) {
+            scanListAdapter.insert(row, 0)
+            updateSearchStatus()
+        }
         scanList.setSelection(0)
         return row.id
     }
 
     /** Nap lai danh sach cua HOM NAY tu file (muc cua ngay truoc da bi bo). */
     private fun reloadScanList() {
-        val rows = ScanDayListStore.load(this)
+        val rows = ScanDayListStore.load(this).filter { searchQuery.isEmpty() || matchesSearch(it) }
         scanListAdapter.setNotifyOnChange(false)
         scanListAdapter.clear()
         scanListAdapter.addAll(rows)
         scanListAdapter.notifyDataSetChanged()
         scanListAdapter.setNotifyOnChange(true)
         scanList.setSelection(0)
+        updateSearchStatus()
+    }
+
+    private fun matchesSearch(row: ScanDayListStore.Row): Boolean =
+        row.content.contains(searchQuery, ignoreCase = true)
+
+    /** Bam "Tim": loc danh sach hom nay theo ma da dan. O trong = hien lai tat ca. */
+    private fun runSearch() {
+        searchQuery = searchInput.text?.toString()?.trim().orEmpty()
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        imm.hideSoftInputFromWindow(searchInput.windowToken, 0)
+        reloadScanList()
+    }
+
+    private fun updateSearchStatus() {
+        if (searchQuery.isEmpty()) {
+            searchStatus.visibility = View.GONE
+        } else {
+            searchStatus.visibility = View.VISIBLE
+            searchStatus.text = if (scanListAdapter.count == 0) "Không có mã" else "Tìm thấy ${scanListAdapter.count} dòng"
+        }
     }
 
     /** Qua 0h thi tu lam moi danh sach (xoa muc cua ngay hom truoc) ngay ca khi app dang mo. */
