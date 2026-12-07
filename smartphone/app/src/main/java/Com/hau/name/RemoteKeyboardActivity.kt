@@ -1,12 +1,16 @@
 package Com.hau.name
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
@@ -26,6 +30,9 @@ import kotlin.math.roundToInt
  * - Vuốt trên bàn phím: {"type":"mouse","action":"move","dx":..,"dy":..}
  * - Nút CHUỘT TRÁI / CHUỘT PHẢI: {"type":"mouse","action":"click","button":"left"|"right"}
  */
+/** Một điểm của vệt sáng khi lướt chuột. */
+private class TrailPoint(val x: Float, val y: Float, val t: Long)
+
 class RemoteKeyboardActivity : AppCompatActivity() {
 
     companion object {
@@ -39,6 +46,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         private val MOUSE_LEFT_FILL = 0xFF1565C0.toInt()   // xanh dương: chuột trái
         private val MOUSE_RIGHT_FILL = 0xFFAD1457.toInt()  // hồng đậm: chuột phải
         private const val MOUSE_SENS = 1.6f
+        private const val TRAIL_MS = 350L   // vệt sáng mờ dần trong 350 ms
         @Volatile var vnMode = true
     }
 
@@ -303,7 +311,8 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         })
     }
 
-    /** Vùng bàn phím: chạm nhẹ = gõ phím; vuốt 1 ngón = di chuyển chuột (phím đang chạm bị huỷ, không gõ). */
+    /** Vùng bàn phím: chạm nhẹ = gõ phím; vuốt 1 ngón = di chuyển chuột (phím đang chạm bị huỷ, không gõ).
+     *  Hiệu ứng lướt: khi đang lướt, viền vùng phím sáng lên và có vệt sáng theo ngón tay, mờ dần. */
     private inner class SwipeLayout(ctx: Context) : LinearLayout(ctx) {
         private val slop = ViewConfiguration.get(ctx).scaledTouchSlop * 1.5f
         private var x0 = 0f
@@ -311,6 +320,23 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         private var lastX = 0f
         private var lastY = 0f
         private var swiping = false
+
+        private val trail = ArrayDeque<TrailPoint>()
+        private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CYAN; style = Paint.Style.FILL }
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = CYAN
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2).toFloat()
+        }
+        private val rect = RectF()
+
+        init { setWillNotDraw(false) }
+
+        private fun addTrail(x: Float, y: Float) {
+            trail.addLast(TrailPoint(x, y, SystemClock.uptimeMillis()))
+            while (trail.size > 40) trail.removeFirst()
+            invalidate()
+        }
 
         override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
@@ -321,6 +347,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
                     (abs(e.x - x0) > slop || abs(e.y - y0) > slop)) {
                     swiping = true
                     lastX = e.x; lastY = e.y
+                    addTrail(e.x, e.y)
                     return true
                 }
             }
@@ -333,10 +360,31 @@ class RemoteKeyboardActivity : AppCompatActivity() {
                 MotionEvent.ACTION_MOVE -> {
                     queueMove((e.x - lastX) * MOUSE_SENS, (e.y - lastY) * MOUSE_SENS)
                     lastX = e.x; lastY = e.y
+                    addTrail(e.x, e.y)
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> swiping = false
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    swiping = false
+                    invalidate()
+                }
             }
             return true
+        }
+
+        override fun onDraw(c: Canvas) {
+            super.onDraw(c)
+            val now = SystemClock.uptimeMillis()
+            while (trail.isNotEmpty() && now - trail.first().t > TRAIL_MS) trail.removeFirst()
+            if (swiping) {
+                borderPaint.alpha = 180
+                rect.set(dp(2).toFloat(), dp(2).toFloat(), width - dp(2).toFloat(), height - dp(2).toFloat())
+                c.drawRoundRect(rect, dp(12).toFloat(), dp(12).toFloat(), borderPaint)
+            }
+            for (p in trail) {
+                val age = (now - p.t).toFloat() / TRAIL_MS
+                trailPaint.alpha = ((1f - age) * 200).toInt().coerceIn(0, 255)
+                c.drawCircle(p.x, p.y, dp(14) * (1f - 0.5f * age), trailPaint)
+            }
+            if (trail.isNotEmpty()) postInvalidateOnAnimation()
         }
     }
 
