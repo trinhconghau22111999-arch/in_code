@@ -519,10 +519,14 @@ class CameraActivity : AppCompatActivity() {
     private fun addToScanList(content: String): Long {
         val row = ScanDayListStore.Row(System.currentTimeMillis(), content, null)
         ScanDayListStore.add(this, row)
-        if (searchQuery.isEmpty() || matchesSearch(row)) {
-            scanListAdapter.insert(row, 0)
-            updateSearchStatus()
+        // Quet ma moi: o "Dan ma va tim" tu xoa het chu, danh sach quay ve day du (ma moi nam tren cung).
+        if (searchQuery.isNotEmpty() || !searchInput.text.isNullOrEmpty()) {
+            searchQuery = ""
+            searchInput.setText("")
+            reloadScanList()
+            return row.id
         }
+        scanListAdapter.insert(row, 0)
         scanList.setSelection(0)
         return row.id
     }
