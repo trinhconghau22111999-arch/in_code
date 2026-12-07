@@ -38,7 +38,6 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         private val DIM = 0xFF8A93A6.toInt()
         private val MOUSE_LEFT_FILL = 0xFF1565C0.toInt()   // xanh dương: chuột trái
         private val MOUSE_RIGHT_FILL = 0xFFAD1457.toInt()  // hồng đậm: chuột phải
-        private val CLOSE_FILL = 0xFF37474F.toInt()        // xám: nút đóng
         private const val MOUSE_SENS = 1.6f
         @Volatile var vnMode = true
     }
@@ -278,11 +277,12 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         val center = LinearLayout(this@RemoteKeyboardActivity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+            setPadding(dp(16), dp(12), dp(16), dp(12))
             addView(TextView(this@RemoteKeyboardActivity).apply {
                 text = "GÕ SANG MÁY TÍNH"
                 textSize = 10f
                 setTextColor(DIM)
-                letterSpacing = 0.1f
+                letterSpacing = 0.18f
                 gravity = Gravity.CENTER
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             }, LinearLayout.LayoutParams(-1, -2))
@@ -294,14 +294,13 @@ class RemoteKeyboardActivity : AppCompatActivity() {
                 ellipsize = TextUtils.TruncateAt.START
                 setPadding(dp(8), 0, dp(8), 0)
             }
-            addView(echoTv, LinearLayout.LayoutParams(-1, -2))
+            addView(echoTv, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(8) })
         }
         addView(center, LinearLayout.LayoutParams(0, -2, 1f))
         addView(barButton("CHUỘT PHẢI", MOUSE_RIGHT_FILL, PINK) {
             feedback.onKeyPress()
             sendClick("right")
         })
-        addView(barButton("✕", CLOSE_FILL, DIM) { finish() })
     }
 
     /** Vùng bàn phím: chạm nhẹ = gõ phím; vuốt 1 ngón = di chuyển chuột (phím đang chạm bị huỷ, không gõ). */
