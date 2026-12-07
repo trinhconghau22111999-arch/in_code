@@ -219,6 +219,26 @@
     });
   }
 
+  // Giữ "present" luôn có mặt: sau khi máy ngủ / mất mạng rồi nối lại, Firebase có thể chạy lệnh onDisconnect của
+  // kết nối CŨ và xoá mất "present" dù máy tính vẫn mở -> điện thoại báo "chưa có máy tính nào". Thấy bị xoá thì ghi lại.
+  let presentWatchRef = null, lastPresentMark = 0, presentTimer = null;
+  function watchPresent() {
+    if (presentWatchRef) { try { presentWatchRef.off(); } catch (_) {} presentWatchRef = null; }
+    if (!viewerRef) return;
+    presentWatchRef = viewerRef.child('present');
+    presentWatchRef.on('value', (snap) => {
+      if (snap.exists() || presentTimer) return;
+      const wait = Math.max(500, 3000 - (Date.now() - lastPresentMark)); // tránh lặp liên tục nếu Firebase từ chối ghi
+      presentTimer = setTimeout(() => {
+        presentTimer = null;
+        if (!viewerRef) return;
+        lastPresentMark = Date.now();
+        logInfo('present bi xoa: ghi lai');
+        markPresent(viewerRef.child('present'));
+      }, wait);
+    });
+  }
+
   function startSession() {
     if (!db || viewerRef) return;
     viewerId = 'pc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
@@ -233,6 +253,7 @@
       markPresent(viewerRef.child('present'));
     });
     hostGenCb = hostGenRef.on('value', (snap) => onHostGen(snap.val()));
+    watchPresent();
   }
 
   function onHostGen(gen) {
@@ -355,6 +376,8 @@
   // Điện thoại sẽ thấy đây là máy tính mới và tự kết nối, không phụ thuộc đàm phán cũ.
   function restartSession() {
     logInfo('tao phien moi (viewer moi)');
+    if (presentWatchRef) { try { presentWatchRef.off(); } catch (_) {} presentWatchRef = null; }
+    if (presentTimer) { clearTimeout(presentTimer); presentTimer = null; }
     if (viewerRef) {
       viewerRef.off();
       viewerRef.remove();
