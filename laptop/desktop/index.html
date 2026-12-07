@@ -108,6 +108,16 @@
     const on = !typingOn;
     renderTyping(on);
     window.typerBridge.setEnabled(on);
+    // Tắt rồi bật lại: xoá phòng cũ và tạo phòng mới (giống khi mất kết nối quá 30 giây).
+    if (on) {
+      try {
+        if (staleTimer) { clearTimeout(staleTimer); staleTimer = null; }
+        if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+        wasLinked = false;
+        logInfo('bat lai nhan du lieu: xoa phong cu, tao phong moi');
+        restartSession();
+      } catch (e) { logErr('restart-on-toggle', e); }
+    }
   };
   window.typerBridge.onState((s) => renderTyping(!!(s && s.enabled)));
   window.typerBridge.getState().then((s) => renderTyping(!!(s && s.enabled))).catch(() => {});
