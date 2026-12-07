@@ -4,14 +4,14 @@
 **gõ thật vào vị trí con trỏ** của ứng dụng đang được chọn trên máy tính (Word, Excel, Zalo, trình duyệt...).
 
 - Dùng app `truyentep` trên điện thoại, ô "Nhập chữ sang máy tính".
-- Mã kết nối **cố định: `000000`** (mã 6 số). Điện thoại và máy tính dùng chung Wi-Fi.
+- Mã kết nối **cố định: `TranThanhTung`**. Điện thoại và máy tính dùng chung Wi-Fi.
 - Chữ được gõ **không dấu** (tiếng Việt tự bỏ dấu) và **không còn xoá lùi**.
 - Không còn quét QR/mã vạch, không còn gửi/nhận tệp.
 
 ## Cách dùng
 
 1. Cài file `.exe` (tab **Actions** → lượt chạy mới nhất → *Artifacts* → `nhan-nhap-lieu-windows`).
-2. Mở app: **không hiện cửa sổ**, chỉ có biểu tượng nhỏ ở khay hệ thống (góc dưới bên phải). App tự kết nối bằng mã `000000`; khi đang kết nối với điện thoại, biểu tượng **chớp liên tục (1 giây 2 lần)**.
+2. Mở app: **không hiện cửa sổ**, chỉ có biểu tượng nhỏ ở khay hệ thống (góc dưới bên phải). App tự kết nối bằng mã `TranThanhTung`; khi đang kết nối với điện thoại, biểu tượng **chớp liên tục (1 giây 2 lần)**.
 3. Click vào ô cần nhập ở bất kỳ ứng dụng nào, rồi gõ trên điện thoại.
 4. Chuột phải biểu tượng ở khay: xem trạng thái, bật/tắt gõ, tự chạy khi mở Windows, *Thoát*.
 
@@ -21,7 +21,7 @@
 
 Bản sao của app `truyentep` (repo `trinhconghau22111999-arch/truyentep`, repo gốc không bị thay đổi) đặt trong thư mục
 `truyentep/` và **đã rút gọn**: màn hình chính có **khung quét QR/mã vạch cố định + ô hiển thị mã vừa quét (chỉ đọc)**.
-Quét xong mã được gửi sang máy tính ngay (kèm Enter), mã kết nối cố định `000000`.
+Quét xong mã được gửi sang máy tính ngay (kèm Enter), mã kết nối cố định `TranThanhTung`.
 
 - **Kết nối chạy nền (như bản cũ):** dịch vụ giữ kết nối sẵn với máy tính (có thông báo "Kết thúc", giữ CPU thức, tự bật lại sau khi mở máy),
   nên mở app ra là đã kết nối liền. Camera quét chỉ bật khi app đang hiện. Thoát hẳn: bấm Back, bấm "Kết thúc" ở thông báo, hoặc vuốt app khỏi đa nhiệm.

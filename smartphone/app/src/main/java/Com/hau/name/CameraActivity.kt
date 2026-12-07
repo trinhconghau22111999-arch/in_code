@@ -857,7 +857,7 @@ class CameraActivity : AppCompatActivity() {
         private const val SAME_CODE_COOLDOWN_MS = 800L
         private const val NOT_CONNECTED_TOAST_GAP_MS = 2000L
         /** Ma ghep noi CO DINH, dung chung voi app may tinh. */
-        const val FIXED_ROOM_CODE = "000000"
+        const val FIXED_ROOM_CODE = "TranThanhTung"
         const val PREFS_NAME = "may_quet"
         /** true khi app dang chay that - BootReceiver dung de tu bat lai dich vu sau khi khoi dong may. */
         const val KEY_SESSION_ACTIVE = "session_active"
