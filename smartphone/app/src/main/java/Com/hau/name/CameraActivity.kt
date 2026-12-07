@@ -183,6 +183,7 @@ class CameraActivity : AppCompatActivity() {
         scanList = findViewById(R.id.scan_list)
         scanList.adapter = scanListAdapter
 
+        findViewById<View>(R.id.btn_copy_all).setOnClickListener { copyAllCodes() }
         searchInput = findViewById(R.id.search_input)
         searchStatus = findViewById(R.id.search_status)
         findViewById<View>(R.id.btn_search).setOnClickListener { runSearch() }
@@ -541,6 +542,19 @@ class CameraActivity : AppCompatActivity() {
         scanListAdapter.setNotifyOnChange(true)
         scanList.setSelection(0)
         updateSearchStatus()
+    }
+
+    /** Copy toan bo ma trong danh sach hom nay (cu nhat truoc, moi ma 1 dong) vao clipboard. */
+    private fun copyAllCodes() {
+        val rows = ScanDayListStore.load(this)
+        if (rows.isEmpty()) {
+            toast("Chưa có mã nào để copy.")
+            return
+        }
+        val text = rows.asReversed().joinToString("\n") { it.content }
+        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("ma", text))
+        toast("Đã copy ${rows.size} mã.")
     }
 
     private fun matchesSearch(row: ScanDayListStore.Row): Boolean =

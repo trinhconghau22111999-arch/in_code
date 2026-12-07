@@ -155,4 +155,17 @@
         android:divider="#33FFFFFF"
         android:dividerHeight="1dp" />
 
+    <!-- Nut copy toan bo ma trong danh sach hom nay (moi ma 1 dong). -->
+    <TextView
+        android:id="@+id/btn_copy_all"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_scan_pill"
+        android:gravity="center"
+        android:padding="12dp"
+        android:text="Copy tất cả"
+        android:textColor="#FFFFFF"
+        android:textSize="16sp" />
+
 </LinearLayout>
