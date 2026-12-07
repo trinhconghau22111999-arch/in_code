@@ -207,22 +207,30 @@
   let iceSeen = new Set(), lastPing = 0, retryTimer = null;
   let wasLinked = false, staleTimer = null;
 
+  // Ghi "present" và BÁO LỖI nếu Firebase từ chối (trước đây lỗi bị nuốt nên không biết vì sao điện thoại không thấy máy tính).
+  function markPresent(presentRef) {
+    presentRef.onDisconnect().remove().catch((e) => logErr('present-onDisconnect', e));
+    presentRef.set(true).then(() => {
+      logInfo('da ghi present vao phong ' + FIXED_CODE);
+    }).catch((e) => {
+      logErr('present-set', e);
+      const code = (e && (e.code || e.message)) || 'loi';
+      setConn('off', 'Firebase từ chối ghi vào phòng (' + code + ') - kiểm tra Rules/phòng ' + FIXED_CODE);
+    });
+  }
+
   function startSession() {
     if (!db || viewerRef) return;
     viewerId = 'pc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
     viewerRef = db.ref('rooms').child(FIXED_CODE).child('viewers').child(viewerId);
-    const presentRef = viewerRef.child('present');
-    presentRef.onDisconnect().remove();
-    presentRef.set(true);
+    markPresent(viewerRef.child('present'));
     setConn('connecting', 'Đang chờ điện thoại...');
     hostGenRef = viewerRef.child('hostGeneration');
     // Điện thoại ngắt sẽ XOÁ cả nhánh viewers của phòng (markRoomEnded). Nếu nhánh của máy này bị xoá,
     // tự ghi lại "present" để điện thoại thấy máy tính và kết nối lại được.
     viewerRef.on('value', (snap) => {
       if (snap.exists()) return;
-      const p = viewerRef.child('present');
-      p.onDisconnect().remove();
-      p.set(true);
+      markPresent(viewerRef.child('present'));
     });
     hostGenCb = hostGenRef.on('value', (snap) => onHostGen(snap.val()));
   }
@@ -383,11 +391,13 @@
   // Khi Firebase kết nối (lần đầu hoặc nối lại): bắt đầu phiên, và ghi lại "present"
   if (db) {
     db.ref('.info/connected').on('value', (snap) => {
-      if (snap.val() !== true) return;
+      if (snap.val() !== true) {
+        // Mất Firebase: nếu chưa nối trực tiếp với điện thoại thì báo rõ lý do.
+        if (connText.textContent !== 'Đã kết nối điện thoại') setConn('connecting', 'Chưa kết nối được máy chủ Firebase - kiểm tra Internet của máy tính');
+        return;
+      }
       if (!viewerRef) { startSession(); return; }
-      const presentRef = viewerRef.child('present');
-      presentRef.onDisconnect().remove();
-      presentRef.set(true);
+      markPresent(viewerRef.child('present'));
     });
   }
 })();
