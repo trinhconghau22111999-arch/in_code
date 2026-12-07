@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.view.ViewGroup
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -199,8 +201,17 @@ class CameraActivity : AppCompatActivity() {
             }
         })
 
-        findViewById<TextView>(R.id.btn_phim).setOnClickListener {
-            startActivity(Intent(this, RemoteKeyboardActivity::class.java))
+        // PHÍM: nhấn đúp mới mở bàn phím (nhấn một lần không làm gì)
+        val phimDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                startActivity(Intent(this@CameraActivity, RemoteKeyboardActivity::class.java))
+                return true
+            }
+        })
+        findViewById<TextView>(R.id.btn_phim).setOnTouchListener { _, ev ->
+            phimDetector.onTouchEvent(ev)
+            true
         }
         findViewById<TextView>(R.id.btn_settings).setOnClickListener {
             startActivity(Intent(this, ScanSettingsActivity::class.java))
