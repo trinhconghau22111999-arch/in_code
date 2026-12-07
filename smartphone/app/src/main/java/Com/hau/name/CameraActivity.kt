@@ -77,6 +77,7 @@ class CameraActivity : AppCompatActivity() {
     private lateinit var btnCapture: TextView
     private lateinit var btnCaptureCancel: TextView
     private var captureMode = false
+    private var captureRequested = false   // bấm Chụp lần 2: chỉ quét đúng 1 khung để lấy mã trong khung
     // Ket qua quet gan nhat + kich thuoc anh ML Kit (da xoay dung chieu) de doi toa do khung chup
     private var lastBarcodes: List<Barcode> = emptyList()
     private var lastBarcodesAt = 0L
@@ -408,10 +409,13 @@ class CameraActivity : AppCompatActivity() {
     private fun analyzeFrame(imageProxy: ImageProxy, scanner: BarcodeScanner) {
         try {
             val mediaImage = imageProxy.image
-            if (mediaImage == null || capturing) { // dang chup anh goc (zoom 1x): khong quet o zoom sai
+            // Dang chup anh goc (zoom 1x): khong quet o zoom sai. Dang hien khung chup: CHI quet khi bam Chup lan 2.
+            if (mediaImage == null || capturing || (captureMode && !captureRequested)) {
                 imageProxy.close()
                 return
             }
+            val forCapture = captureMode && captureRequested
+            if (forCapture) captureRequested = false
             val rot = imageProxy.imageInfo.rotationDegrees
             val swap = rot == 90 || rot == 270
             val image = InputImage.fromMediaImage(mediaImage, rot)
@@ -423,9 +427,12 @@ class CameraActivity : AppCompatActivity() {
                     lastImageH = upH
                     lastBarcodes = barcodes
                     lastBarcodesAt = SystemClock.elapsedRealtime()
+                    if (forCapture) onCaptureResult()
                     handleBarcodes(barcodes)
                 }
-                .addOnFailureListener { /* bo qua 1 khung loi */ }
+                .addOnFailureListener {
+                    if (forCapture) toast("Chưa đọc được mã, bấm Chụp lại")
+                }
                 .addOnCompleteListener { imageProxy.close() }
         } catch (e: Exception) {
             try { imageProxy.close() } catch (ignored: Exception) { }
@@ -443,9 +450,14 @@ class CameraActivity : AppCompatActivity() {
             toast("Đưa mã vào khung rồi bấm Chụp lần nữa")
             return
         }
+        captureRequested = true   // khung tiếp theo sẽ được quét, xem trong analyzeFrame
+    }
+
+    /** Chạy trên luồng chính, sau khi quét đúng 1 khung được yêu cầu. */
+    private fun onCaptureResult() {
         val content = barcodeInCaptureBox()
         if (content.isNullOrEmpty()) {
-            toast("Chưa thấy mã trong khung")
+            toast("Chưa thấy mã trong khung, bấm Chụp lại")
             return
         }
         searchInput.setText(content)
@@ -456,6 +468,7 @@ class CameraActivity : AppCompatActivity() {
 
     private fun cancelCapture() {
         captureMode = false
+        captureRequested = false
         captureBox.visibility = View.GONE
         btnCaptureCancel.visibility = View.GONE
     }
