@@ -261,28 +261,39 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         setPadding(dp(10), dp(8), dp(10), dp(8))
         background = rect(fill, stroke)
         setOnClickListener { click() }
-        layoutParams = LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(6) }
+        // Kích cỡ: ngang gấp 3, cao gấp 3/2 so với kích cỡ tự nhiên hiện tại của nút
+        measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        layoutParams = LinearLayout.LayoutParams(measuredWidth * 3, measuredHeight * 3 / 2)
+            .also { it.marginStart = dp(6) }
     }
 
     private fun buildTopBar(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(TextView(this@RemoteKeyboardActivity).apply {
-            text = "GÕ SANG MÁY TÍNH"
-            textSize = 10f
-            setTextColor(DIM)
-            letterSpacing = 0.1f
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        }, LinearLayout.LayoutParams(-2, -2))
-        echoTv = TextView(this@RemoteKeyboardActivity).apply {
-            textSize = 15f
-            setTextColor(CYAN)
-            isSingleLine = true
-            ellipsize = TextUtils.TruncateAt.START
-            setPadding(dp(8), 0, dp(8), 0)
-        }
-        addView(echoTv, LinearLayout.LayoutParams(0, -2, 1f))
         addView(barButton("CHUỘT TRÁI", MOUSE_LEFT_FILL, CYAN) { sendClick("left") })
+        // Giữa hàng: tiêu đề, bên dưới là chữ đang gõ
+        val center = LinearLayout(this@RemoteKeyboardActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(TextView(this@RemoteKeyboardActivity).apply {
+                text = "GÕ SANG MÁY TÍNH"
+                textSize = 10f
+                setTextColor(DIM)
+                letterSpacing = 0.1f
+                gravity = Gravity.CENTER
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            }, LinearLayout.LayoutParams(-1, -2))
+            echoTv = TextView(this@RemoteKeyboardActivity).apply {
+                textSize = 15f
+                setTextColor(CYAN)
+                isSingleLine = true
+                gravity = Gravity.CENTER
+                ellipsize = TextUtils.TruncateAt.START
+                setPadding(dp(8), 0, dp(8), 0)
+            }
+            addView(echoTv, LinearLayout.LayoutParams(-1, -2))
+        }
+        addView(center, LinearLayout.LayoutParams(0, -2, 1f))
         addView(barButton("CHUỘT PHẢI", MOUSE_RIGHT_FILL, PINK) { sendClick("right") })
         addView(barButton("✕", CLOSE_FILL, DIM) { finish() })
     }
@@ -337,7 +348,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
             setPadding(dp(8), dp(6), dp(8), dp(6))
-            addView(buildTopBar(), LinearLayout.LayoutParams(-1, dp(48)))
+            addView(buildTopBar(), LinearLayout.LayoutParams(-1, -2))
             addView(keys, LinearLayout.LayoutParams(-1, 0, 1f))
         }
         setContentView(root)
