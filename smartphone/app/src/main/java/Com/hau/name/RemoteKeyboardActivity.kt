@@ -80,8 +80,6 @@ class RemoteKeyboardActivity : AppCompatActivity() {
     private var shown = 0
     private var shift = false
     private var symbols = false
-    private val echo = StringBuilder()
-    private lateinit var echoTv: TextView
     private lateinit var keys: LinearLayout
 
     private var pendDx = 0f
@@ -149,10 +147,6 @@ class RemoteKeyboardActivity : AppCompatActivity() {
     // ---------------------------------------------------------------- gõ
 
     private fun emit(del: Int, ins: String) {
-        if (del > 0) echo.setLength((echo.length - del).coerceAtLeast(0))
-        echo.append(ins)
-        if (echo.length > 400) echo.delete(0, echo.length - 200)
-        echoTv.text = echo.toString().takeLast(120)
         sendText(del, ins)
     }
 
@@ -196,8 +190,6 @@ class RemoteKeyboardActivity : AppCompatActivity() {
 
     private fun doEnter() {
         resetWord()
-        echo.setLength(0)
-        echoTv.text = ""
         sendText(0, "\n")
     }
 
@@ -432,7 +424,7 @@ class RemoteKeyboardActivity : AppCompatActivity() {
             feedback.onKeyPress()
             sendClick("left")
         })
-        // Giữa hàng: tiêu đề, bên dưới là chữ đang gõ
+        // Giữa hàng: tiêu đề, căn giữa theo chiều cao hàng
         val center = LinearLayout(this@RemoteKeyboardActivity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -445,22 +437,35 @@ class RemoteKeyboardActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             }, LinearLayout.LayoutParams(-1, -2))
-            echoTv = TextView(this@RemoteKeyboardActivity).apply {
-                textSize = 15f
-                setTextColor(CYAN)
-                isSingleLine = true
-                gravity = Gravity.CENTER
-                ellipsize = TextUtils.TruncateAt.START
-                setPadding(dp(8), 0, dp(8), 0)
-            }
-            addView(echoTv, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(8) })
         }
         addView(center, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(barButton("🎤 MIC", MIC_FILL, MIC_STROKE) { onMicTap() })
+        addView(micButton())
         addView(barButton("CHUỘT PHẢI", MOUSE_RIGHT_FILL, PINK) {
             feedback.onKeyPress()
             sendClick("right")
         })
+    }
+
+    /** Nút MIC: vuông, cạnh bằng chiều cao nút chuột (đã x3/2). Chữ 🎤 trên MIC. */
+    private fun micButton(): TextView {
+        val probe = TextView(this).apply {
+            text = "CHUỘT TRÁI"
+            textSize = 11f
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }
+        probe.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val side = probe.measuredHeight * 3 / 2
+        return TextView(this).apply {
+            text = "🎤\nMIC"
+            textSize = 11f
+            setTextColor(TEXT)
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = rect(MIC_FILL, MIC_STROKE)
+            setOnClickListener { onMicTap() }
+            layoutParams = LinearLayout.LayoutParams(side, side).also { it.marginStart = dp(6) }
+        }
     }
 
     /** Vùng bàn phím: chạm nhẹ = gõ phím; vuốt 1 ngón = di chuyển chuột; vuốt 2 ngón = cuộn trang.
