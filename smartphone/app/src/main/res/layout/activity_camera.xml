@@ -131,7 +131,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:background="@drawable/bg_input_field"
-            android:hint="Dán mã và tìm (nhấn giữ để dán)"
+            android:hint="Dán mã và tìm"
             android:imeOptions="actionSearch"
             android:inputType="text"
             android:maxLines="1"
