@@ -80,7 +80,13 @@ ipcMain.handle('update:check', async () => {
   catch (e) { logError('update-check', e); return { ok: false, error: String(e.message || e) }; }
 });
 ipcMain.handle('update:install', async () => {
-  try { return Object.assign({ ok: true }, await updater.installLatest()); }
+  try {
+    const r = Object.assign({ ok: true }, await updater.installLatest());
+    // Trình cài đặt không cài đè được khi app còn chạy (và nút X chỉ thu nhỏ xuống khay),
+    // nên app tự thoát hẳn ngay sau khi mở trình cài đặt. Cài xong thì mở lại app.
+    setTimeout(() => { quitting = true; app.quit(); }, 1500);
+    return r;
+  }
   catch (e) { logError('update-install', e); return { ok: false, error: String(e.message || e) }; }
 });
 
@@ -132,7 +138,9 @@ function updateTray() {
     { label: 'Mở cửa sổ', click: () => showMainWindow() },
     { type: 'separator' },
     { label: 'Cho phép gõ vào ô đang chọn', type: 'checkbox', checked: typingEnabled,
-      click: (item) => setTypingEnabled(item.checked) }
+      click: (item) => setTypingEnabled(item.checked) },
+    { type: 'separator' },
+    { label: 'Thoát hẳn app', click: () => { quitting = true; app.quit(); } }
   ]));
 }
 

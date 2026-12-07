@@ -156,7 +156,7 @@
     try {
       const r = await window.updateBridge.install();
       updInfo.textContent = r.ok
-        ? 'Đã mở trình cài đặt bản mới. Làm theo hướng dẫn để cài.'
+        ? 'Đã mở trình cài đặt. App sẽ tự đóng để cài - cài xong hãy mở lại app.'
         : 'Cập nhật lỗi: ' + r.error;
     } catch (e) {
       updInfo.textContent = 'Cập nhật lỗi: ' + e;
