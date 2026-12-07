@@ -43,6 +43,10 @@ import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import android.graphics.RectF
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -78,9 +82,8 @@ class CameraActivity : AppCompatActivity() {
     private lateinit var btnCaptureCancel: TextView
     private var captureMode = false
     private var captureRequested = false   // bấm Chụp lần 2: chỉ quét đúng 1 khung để lấy mã trong khung
-    // Ket qua quet gan nhat + kich thuoc anh ML Kit (da xoay dung chieu) de doi toa do khung chup
-    private var lastBarcodes: List<Barcode> = emptyList()
-    private var lastBarcodesAt = 0L
+    // Kich thuoc anh ML Kit (da xoay dung chieu) de doi toa do khung chup sang toa do anh
+    private val textRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private var lastImageW = 0
     private var lastImageH = 0
     private lateinit var scanPlaceholder: TextView
@@ -421,18 +424,19 @@ class CameraActivity : AppCompatActivity() {
             val image = InputImage.fromMediaImage(mediaImage, rot)
             val upW = if (swap) mediaImage.height else mediaImage.width
             val upH = if (swap) mediaImage.width else mediaImage.height
+            lastImageW = upW
+            lastImageH = upH
+            if (forCapture) {
+                // Bam Chup lan 2: doc CHU trong khung (khong phai ma vach)
+                textRecognizer.process(image)
+                    .addOnSuccessListener { text -> onCaptureText(text) }
+                    .addOnFailureListener { toast("Chưa đọc được chữ, bấm Chụp lại") }
+                    .addOnCompleteListener { imageProxy.close() }
+                return
+            }
             scanner.process(image)
-                .addOnSuccessListener { barcodes ->
-                    lastImageW = upW
-                    lastImageH = upH
-                    lastBarcodes = barcodes
-                    lastBarcodesAt = SystemClock.elapsedRealtime()
-                    if (forCapture) onCaptureResult()
-                    handleBarcodes(barcodes)
-                }
-                .addOnFailureListener {
-                    if (forCapture) toast("Chưa đọc được mã, bấm Chụp lại")
-                }
+                .addOnSuccessListener { barcodes -> handleBarcodes(barcodes) }
+                .addOnFailureListener { /* bo qua 1 khung loi */ }
                 .addOnCompleteListener { imageProxy.close() }
         } catch (e: Exception) {
             try { imageProxy.close() } catch (ignored: Exception) { }
@@ -453,52 +457,57 @@ class CameraActivity : AppCompatActivity() {
         captureRequested = true   // khung tiếp theo sẽ được quét, xem trong analyzeFrame
     }
 
-    /** Chạy trên luồng chính, sau khi quét đúng 1 khung được yêu cầu. */
-    private fun onCaptureResult() {
-        val content = barcodeInCaptureBox()
-        if (content.isNullOrEmpty()) {
+    /** Chay tren luong chinh, sau khi doc chu cua dung 1 khung duoc yeu cau. */
+    private fun onCaptureText(text: Text) {
+        val code = findCodeInCaptureBox(text)
+        if (code == null) {
             toast("Chưa thấy mã trong khung, bấm Chụp lại")
             return
         }
-        searchInput.setText(content)
-        searchInput.setSelection(content.length)
+        searchInput.setText(code)
+        searchInput.setSelection(code.length)
         cancelCapture()
-        toast("Đã dán mã vào ô tìm")
+        toast("Đã dán mã: $code")
     }
 
-    private fun cancelCapture() {
-        captureMode = false
-        captureRequested = false
-        captureBox.visibility = View.GONE
-        btnCaptureCancel.visibility = View.GONE
-    }
-
-    /**
-     * Tìm mã có tâm nằm trong khung chụp. Đổi toạ độ khung (cùng gốc với PreviewView) sang toạ độ ảnh ML Kit,
-     * theo kiểu FILL_CENTER mặc định của PreviewView. Chỉ dùng kết quả quét trong 1 giây gần nhất.
-     */
-    private fun barcodeInCaptureBox(): String? {
-        if (SystemClock.elapsedRealtime() - lastBarcodesAt > 1000L) return null
+    /** Khung chup doi sang toa do anh ML Kit (kieu FILL_CENTER cua PreviewView). null neu chua san sang. */
+    private fun captureRectInImage(): RectF? {
         val vw = previewView.width.toFloat()
         val vh = previewView.height.toFloat()
         if (lastImageW <= 0 || lastImageH <= 0 || vw <= 0f || vh <= 0f) return null
         val scale = maxOf(vw / lastImageW, vh / lastImageH)
         val offX = (vw - lastImageW * scale) / 2f
         val offY = (vh - lastImageH * scale) / 2f
-        val left = (captureBox.left - offX) / scale
-        val top = (captureBox.top - offY) / scale
-        val right = (captureBox.right - offX) / scale
-        val bottom = (captureBox.bottom - offY) / scale
-        for (b in lastBarcodes) {
-            val bb = b.boundingBox ?: continue
-            val cx = bb.exactCenterX()
-            val cy = bb.exactCenterY()
-            if (cx in left..right && cy in top..bottom) {
-                return extractBarcodeText(b)
+        return RectF(
+            (captureBox.left - offX) / scale,
+            (captureBox.top - offY) / scale,
+            (captureBox.right - offX) / scale,
+            (captureBox.bottom - offY) / scale
+        )
+    }
+
+    /**
+     * Lay ma don trong khung: cac tu (word) nam trong khung, tu nao giong ma don (chu in hoa + so,
+     * co ca chu lan so, do dai 6-20) thi dung. Vi du "ĐƠN HÀNG GRQ33P9T" -> GRQ33P9T.
+     */
+    private fun findCodeInCaptureBox(text: Text): String? {
+        val rect = captureRectInImage() ?: return null
+        val words = mutableListOf<String>()
+        for (block in text.textBlocks) {
+            for (line in block.lines) {
+                for (el in line.elements) {
+                    val bb = el.boundingBox ?: continue
+                    if (rect.contains(bb.exactCenterX(), bb.exactCenterY())) words.add(el.text)
+                }
             }
         }
-        return null
+        return words.map { it.trim().uppercase() }.firstOrNull { isOrderCode(it) }
     }
+
+    private fun isOrderCode(s: String): Boolean =
+        s.length in 6..20 &&
+            s.all { it in 'A'..'Z' || it in '0'..'9' } &&
+            s.any { it in 'A'..'Z' } && s.any { it in '0'..'9' }
 
     /** Uu tien rawValue, roi displayValue, cuoi cung giai ma rawBytes (UTF-8, loi thi ISO-8859-1). */
     private fun extractBarcodeText(barcode: Barcode): String? {
