@@ -545,7 +545,7 @@ class CameraActivity : AppCompatActivity() {
     /** Bam "Tim": loc danh sach hom nay theo ma da dan. O trong = hien lai tat ca. */
     private fun runSearch() {
         searchQuery = searchInput.text?.toString()?.trim().orEmpty()
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
         imm.hideSoftInputFromWindow(searchInput.windowToken, 0)
         reloadScanList()
     }
