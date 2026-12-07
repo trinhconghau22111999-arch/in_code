@@ -459,6 +459,7 @@ class CameraActivity : AppCompatActivity() {
             captureMode = true
             captureBox.visibility = View.VISIBLE
             btnCaptureCancel.visibility = View.VISIBLE
+            btnCapture.setBackgroundResource(R.drawable.bg_capture_active)   // nut Chup do khi dang chup
             toast("Đưa mã vào khung rồi bấm Chụp lần nữa")
             return
         }
@@ -470,6 +471,7 @@ class CameraActivity : AppCompatActivity() {
         captureRequested = false
         captureBox.visibility = View.GONE
         btnCaptureCancel.visibility = View.GONE
+        btnCapture.setBackgroundResource(R.drawable.bg_scan_pill)   // tra lai nut Chup binh thuong
     }
 
     /** Chay tren luong chinh, sau khi doc chu cua dung 1 khung duoc yeu cau. */
