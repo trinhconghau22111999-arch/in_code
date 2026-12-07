@@ -36,6 +36,9 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         private val TEAL_DOWN = 0xFF00C9A7.toInt()
         private val TEXT = 0xFFFFFFFF.toInt()
         private val DIM = 0xFF8A93A6.toInt()
+        private val MOUSE_LEFT_FILL = 0xFF1565C0.toInt()   // xanh dương: chuột trái
+        private val MOUSE_RIGHT_FILL = 0xFFAD1457.toInt()  // hồng đậm: chuột phải
+        private val CLOSE_FILL = 0xFF37474F.toInt()        // xám: nút đóng
         private const val MOUSE_SENS = 1.6f
         @Volatile var vnMode = true
     }
@@ -242,14 +245,15 @@ class RemoteKeyboardActivity : AppCompatActivity() {
         ))
     }
 
-    private fun barButton(label: String, color: Int, click: () -> Unit) = TextView(this).apply {
+    // Mỗi nút chuột có nền riêng (khác bàn phím và khác nhau) để nhận biết nhanh
+    private fun barButton(label: String, fill: Int, stroke: Int, click: () -> Unit) = TextView(this).apply {
         text = label
         textSize = 11f
-        setTextColor(color)
+        setTextColor(TEXT)
         gravity = Gravity.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         setPadding(dp(10), dp(8), dp(10), dp(8))
-        background = rect(BG, color)
+        background = rect(fill, stroke)
         setOnClickListener { click() }
         layoutParams = LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(6) }
     }
@@ -272,9 +276,9 @@ class RemoteKeyboardActivity : AppCompatActivity() {
             setPadding(dp(8), 0, dp(8), 0)
         }
         addView(echoTv, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(barButton("CHUỘT TRÁI", PINK) { sendClick("left") })
-        addView(barButton("CHUỘT PHẢI", PINK) { sendClick("right") })
-        addView(barButton("✕", DIM) { finish() })
+        addView(barButton("CHUỘT TRÁI", MOUSE_LEFT_FILL, CYAN) { sendClick("left") })
+        addView(barButton("CHUỘT PHẢI", MOUSE_RIGHT_FILL, PINK) { sendClick("right") })
+        addView(barButton("✕", CLOSE_FILL, DIM) { finish() })
     }
 
     /** Vùng bàn phím: chạm nhẹ = gõ phím; vuốt 1 ngón = di chuyển chuột (phím đang chạm bị huỷ, không gõ). */
