@@ -8,7 +8,9 @@ contextBridge.exposeInMainWorld('typerBridge', {
   getState: () => ipcRenderer.invoke('typing:get-state'),
   setEnabled: (on) => ipcRenderer.send('typing:set-enabled', !!on),
   onState: (cb) => ipcRenderer.on('typing:state', (e, s) => cb(s)),
-  setConnState: (s) => ipcRenderer.send('app:conn-state', String(s))
+  setConnState: (s) => ipcRenderer.send('app:conn-state', String(s)),
+  onShutdown: (cb) => ipcRenderer.on('app:shutdown', () => cb()),
+  shutdownDone: () => ipcRenderer.send('app:shutdown-done')
 });
 
 contextBridge.exposeInMainWorld('localStoreBridge', {

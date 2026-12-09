@@ -230,9 +230,6 @@ function showMainWindow() {
 }
 
 function createWindow() {
-  const startedAtLogin = (() => {
-    try { return app.getLoginItemSettings().wasOpenedAtLogin; } catch (e) { return false; }
-  })();
   const opts = {
     width: 540, height: 640, show: false, autoHideMenuBar: true,
     title: 'Nhận Nhập Liệu 2',
@@ -247,10 +244,13 @@ function createWindow() {
   mainWindow = new BrowserWindow(opts);
   mainWindow.loadFile('index.html');
   mainWindow.once('ready-to-show', () => {
-    if (startedAtLogin) { mainWindow.showInactive(); mainWindow.minimize(); }
-    else { mainWindow.show(); mainWindow.focus(); }
+    mainWindow.show(); mainWindow.focus();
     applyStatusVisuals();
   });
+  // Windows tắt máy / khởi động lại / đăng xuất: cho phép đóng cửa sổ (không chặn tắt máy) và dọn dẹp ngay.
+  const onSessionEnd = () => { quitting = true; cleanupRenderer(); };
+  mainWindow.on('query-session-end', onSessionEnd);
+  mainWindow.on('session-end', onSessionEnd);
   mainWindow.on('close', (e) => {
     if (!quitting) { e.preventDefault(); mainWindow.minimize(); }
   });
@@ -272,14 +272,37 @@ function createTray() {
   if (!tray) showMainWindow();
 }
 
-app.on('before-quit', () => { quitting = true; typer.stop(); });
+// Tắt máy / đăng xuất / thoát app: báo trang dừng MỌI hoạt động (xoá phòng trên Firebase, đóng WebRTC) giống công tắc Tắt,
+// nhưng KHÔNG đụng tới tường lửa (không thể hiện hộp UAC lúc tắt máy). Mở máy lại app không tự bật, người dùng tự mở.
+let cleaned = false;
+function cleanupRenderer(timeoutMs) {
+  return new Promise((resolve) => {
+    if (cleaned || !mainWindow || mainWindow.isDestroyed()) { cleaned = true; return resolve(); }
+    cleaned = true;
+    let done = false;
+    const fin = () => { if (!done) { done = true; resolve(); } };
+    ipcMain.once('app:shutdown-done', fin);
+    try { mainWindow.webContents.send('app:shutdown'); } catch (e) { return fin(); }
+    setTimeout(fin, timeoutMs || 1200);
+  });
+}
+app.on('before-quit', (e) => {
+  quitting = true;
+  if (!cleaned) {
+    e.preventDefault();
+    cleanupRenderer().then(() => { typer.stop(); app.quit(); });
+    return;
+  }
+  typer.stop();
+});
 app.on('window-all-closed', () => {});
 
 app.whenReady().then(() => {
   if (!gotLock) return;
   try { baseImg = nativeImage.createFromPath(ICON_PATH); } catch (e) { baseImg = null; }
   typer.start();
-  try { app.setLoginItemSettings({ openAtLogin: true }); } catch (e) {}
+  // Không còn tự chạy cùng Windows: xoá mục khởi động cũ (nếu bản trước đã đăng ký) - người dùng tự mở app.
+  try { app.setLoginItemSettings({ openAtLogin: false }); } catch (e) {}
   createWindow();
   createTray();
 });

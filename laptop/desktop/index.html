@@ -60,13 +60,6 @@
   </div>
 </div>
 
-<div class="card">
-  <div class="row">
-    <div class="title">Tự chạy khi mở Windows</div>
-    <span class="pill">Đang bật</span>
-  </div>
-</div>
-
 <script src="vendor/firebase-compat.js"></script>
 <script>
 (function () {
@@ -444,14 +437,23 @@
     setConn('off', 'Đã tắt');
     // Xoá nhánh trên Firebase xong (tối đa 2 giây) rồi mới ngắt hẳn kết nối Firebase.
     const token = ++offToken;
-    const goOff = () => { if (!appRunning && token === offToken && db) { try { db.goOffline(); } catch (_) {} } };
-    if (oldRef && db) {
-      let done = false;
-      const fin = () => { if (!done) { done = true; goOff(); } };
-      try { oldRef.remove().then(fin, fin); } catch (_) { fin(); }
-      setTimeout(fin, 2000);
-    } else goOff();
+    return new Promise((resolve) => {
+      const goOff = () => { if (!appRunning && token === offToken && db) { try { db.goOffline(); } catch (_) {} } };
+      if (oldRef && db) {
+        let done = false;
+        const fin = () => { if (!done) { done = true; goOff(); resolve(); } };
+        try { oldRef.remove().then(fin, fin); } catch (_) { fin(); }
+        setTimeout(fin, 2000);
+      } else { goOff(); resolve(); }
+    });
   }
+  // Tắt máy / thoát app: dừng mọi hoạt động như công tắc Tắt rồi báo cho main.js biết đã xong.
+  window.typerBridge.onShutdown(() => {
+    const finish = () => { try { window.typerBridge.shutdownDone(); } catch (_) {} };
+    if (!appRunning) { finish(); return; }
+    appRunning = false;
+    try { Promise.resolve(stopAll()).then(finish, finish); } catch (e) { logErr('shutdown', e); finish(); }
+  });
   function startAll() {
     logInfo('BAT app: chay lai nhu moi cai');
     offToken++;
