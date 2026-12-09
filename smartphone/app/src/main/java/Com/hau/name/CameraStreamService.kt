@@ -35,6 +35,9 @@ private const val STALE_VIEWER_MS = 45_000L
 private const val RETRY_INTERVAL_MS = 3_000L
 private const val RETRY_WINDOW_MS = 30_000L
 
+/** Mỗi lần đàm phán được chờ tối đa bấy nhiêu ms trước khi huỷ làm lại (3s quá ngắn: huỷ cả lúc đang nối dở). */
+private const val HANDSHAKE_TIMEOUT_MS = 10_000L
+
 /** Trạng thái kết nối riêng của từng máy tính đang được phục vụ. */
 private class ViewerConn(val viewerId: String) {
     var signalingClient: SignalingClient? = null
@@ -319,6 +322,12 @@ class CameraStreamService : Service() {
                 }
                 override fun onRemoteDisconnected() {
                     if (conn.signalingClient !== sigRef) return
+                    // Kênh trực tiếp vẫn đang chạy tốt thì "present" chỉ chớp tắt (máy tính tự ghi lại sau vài giây):
+                    // KHÔNG được ngắt, nếu không máy tính sẽ báo mất kết nối rồi chờ lại liên tục.
+                    if (conn.peerConnectionManager?.isReadyToSend() == true) {
+                        Log.d(TAG, "present của ${conn.viewerId} chớp tắt nhưng kênh còn sống - bỏ qua")
+                        return
+                    }
                     Log.d(TAG, "Máy tính ${conn.viewerId} vắng mặt (present biến mất)")
                     setPhase(conn, "Máy tính vắng mặt - chờ quay lại")
                     onViewerPresenceLost(code, conn)
@@ -355,12 +364,12 @@ class CameraStreamService : Service() {
         conn.peerConnectionManager = pcm
         pcm.init()
         pcm.startOffer()
-        // Mỗi lần thử: sau 1 giây vẫn chưa nối được thì huỷ và thử lại (trong tối đa 30 giây)
+        // Mỗi lần thử: quá HANDSHAKE_TIMEOUT_MS vẫn chưa nối được thì huỷ và thử lại (trong tối đa 30 giây)
         handler.postDelayed({
             if (!conn.removed && conn.peerConnectionManager === pcm && !pcm.isReadyToSend()) {
                 scheduleReconnectForViewer(code, conn)
             }
-        }, RETRY_INTERVAL_MS)
+        }, HANDSHAKE_TIMEOUT_MS)
         notifyStatusListeners()
     }
 

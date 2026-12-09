@@ -280,9 +280,23 @@
   function createPc() {
     const myPc = new RTCPeerConnection({ iceServers: CAM_ICE_SERVERS });
     pc = myPc;
+    let dcOpen = false;
+    // Chỉ báo "Đã kết nối" khi PeerConnection nối xong VÀ kênh dữ liệu đã mở (giống điều kiện bên điện thoại).
+    const markLinked = () => {
+      if (pc !== myPc || !dcOpen || myPc.connectionState !== 'connected') return;
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+      wasLinked = true;
+      if (staleTimer) { clearTimeout(staleTimer); staleTimer = null; }
+      lastPing = Date.now();
+      setConn('connected', 'Đã kết nối điện thoại');
+    };
     myPc.ondatachannel = (e) => {
       if (pc !== myPc) return;
-      e.channel.onmessage = (ev) => onData(ev.data);
+      const ch = e.channel;
+      ch.onmessage = (ev) => onData(ev.data);
+      ch.onopen = () => { dcOpen = true; markLinked(); };
+      ch.onclose = () => { if (pc === myPc) dcOpen = false; };
+      if (ch.readyState === 'open') { dcOpen = true; markLinked(); }
     };
     myPc.onicecandidate = (e) => {
       if (pc !== myPc || !e.candidate || !genRef) return;
@@ -298,11 +312,8 @@
       const st = myPc.connectionState;
       logInfo('trang thai WebRTC: ' + st);
       if (st === 'connected') {
-        if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
-        wasLinked = true;
-        if (staleTimer) { clearTimeout(staleTimer); staleTimer = null; }
-        lastPing = Date.now();
-        setConn('connected', 'Đã kết nối điện thoại');
+        if (dcOpen) markLinked();
+        else setConn('connecting', 'Đang kết nối...');
       } else if (st === 'connecting' || st === 'new') {
         setConn('connecting', 'Đang kết nối...');
       } else if (st === 'failed' || st === 'disconnected' || st === 'closed') {
@@ -363,7 +374,14 @@
     if (typeof raw !== 'string') return;
     let msg;
     try { msg = JSON.parse(raw); } catch (e) { return; }
-    if (msg.type === 'ping') { lastPing = Date.now(); return; }
+    if (msg.type === 'ping') {
+      lastPing = Date.now();
+      if (connText.textContent !== 'Đã kết nối điện thoại' && pc && pc.connectionState === 'connected') {
+        if (staleTimer) { clearTimeout(staleTimer); staleTimer = null; }
+        setConn('connected', 'Đã kết nối điện thoại');
+      }
+      return;
+    }
     if (msg.type === 'mouse') {
       if (msg.action === 'move') window.typerBridge.move(msg.dx | 0, msg.dy | 0);
       else if (msg.action === 'click') window.typerBridge.click(msg.button === 'right' ? 'right' : 'left');
