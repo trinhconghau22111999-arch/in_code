@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage } = require('electron');
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, dialog } = require('electron');
+const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -45,8 +46,72 @@ function writeStore(key, value) {
 }
 
 // Công tắc On/Off: mặc định luôn BẬT mỗi lần mở app (không nhớ trạng thái tắt).
+// ===== Ngoại lệ Tường lửa Windows (cùng tên 2 quy tắc với trình cài đặt, xem build/installer.nsh) =====
+const FW_RULE_IN = 'Nhan Nhap Lieu 2 (in)';
+const FW_RULE_OUT = 'Nhan Nhap Lieu 2 (out)';
+let fwQueue = Promise.resolve(); // xếp hàng để bật/tắt nhanh liên tiếp không chạy chồng nhau
+
+function run(cmd, args) {
+  return new Promise((resolve) => {
+    try { execFile(cmd, args, { windowsHide: true }, (err, stdout) => resolve({ ok: !err, out: String(stdout || '') })); }
+    catch (e) { resolve({ ok: false, out: '' }); }
+  });
+}
+
+// Chạy 1 dòng lệnh cmd với quyền Quản trị (hiện hộp UAC). Trả về false nếu người dùng từ chối.
+function runElevated(cmdLine) {
+  const ps = "Start-Process -FilePath cmd.exe -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '" +
+    ('/c ' + cmdLine).replace(/'/g, "''") + "'";
+  return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps]);
+}
+
+async function firewallIsOn() {
+  for (const prof of ['StandardProfile', 'PublicProfile', 'DomainProfile']) {
+    const r = await run('reg.exe', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\' + prof, '/v', 'EnableFirewall']);
+    if (/0x1\b/.test(r.out)) return true;
+  }
+  return false;
+}
+
+async function firewallRuleExists(name) {
+  const r = await run('netsh.exe', ['advfirewall', 'firewall', 'show', 'rule', 'name=' + name]);
+  return r.ok && !/No rules match/i.test(r.out);
+}
+
+// TẮT app: xoá 2 quy tắc ngoại lệ (1 lần hộp UAC)
+async function removeFirewallRules() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  if (!(await firewallRuleExists(FW_RULE_IN)) && !(await firewallRuleExists(FW_RULE_OUT))) return;
+  const r = await runElevated('netsh advfirewall firewall delete rule name="' + FW_RULE_OUT + '" & netsh advfirewall firewall delete rule name="' + FW_RULE_IN + '"');
+  logError('firewall', 'xoa ngoai le: ' + (r.ok ? 'xong' : 'khong chay duoc (co the da tu choi UAC)'));
+}
+
+// BẬT app: nếu Tường lửa đang bật và chưa có ngoại lệ thì hỏi lại, đồng ý thì thêm
+async function askAddFirewallRules() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  if (!(await firewallIsOn())) return;
+  if ((await firewallRuleExists(FW_RULE_IN)) && (await firewallRuleExists(FW_RULE_OUT))) return;
+  const opts = {
+    type: 'question', buttons: ['Có', 'Không'], defaultId: 0, cancelId: 1,
+    title: 'Nhận Nhập Liệu 2',
+    message: 'Tường lửa Windows đang BẬT và có thể chặn kết nối của ứng dụng.',
+    detail: 'Bấm "Có" để thêm ngoại lệ cho ứng dụng này (cần quyền Quản trị, an toàn hơn là tắt hẳn tường lửa).\nBấm "Không" để bỏ qua.'
+  };
+  const win = (mainWindow && mainWindow.isVisible() && !mainWindow.isMinimized()) ? mainWindow : null;
+  const res = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
+  if (res.response !== 0) return;
+  const exe = process.execPath;
+  const add = (n, d) => 'netsh advfirewall firewall add rule name="' + n + '" dir=' + d + ' action=allow program="' + exe + '" enable=yes profile=any';
+  const r = await runElevated(add(FW_RULE_OUT, 'out') + ' & ' + add(FW_RULE_IN, 'in'));
+  logError('firewall', 'them ngoai le: ' + (r.ok ? 'xong' : 'khong chay duoc (co the da tu choi UAC)'));
+}
+
 function setTypingEnabled(on) {
+  const was = typingEnabled;
   typingEnabled = !!on;
+  if (was !== typingEnabled) {
+    fwQueue = fwQueue.then(typingEnabled ? askAddFirewallRules : removeFirewallRules).catch((e) => logError('firewall', e));
+  }
   updateTray();
   try { if (mainWindow) mainWindow.webContents.send('typing:state', { enabled: typingEnabled }); } catch (e) {}
 }

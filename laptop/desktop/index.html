@@ -24,8 +24,8 @@
   .code { font-size: 22px; letter-spacing: 6px; font-weight: 700; margin: 12px 0 6px; color: #fff; }
   .muted { color: #9d8cc9; font-size: 12px; line-height: 1.5; }
   .btn { background: #8b3dff; color: #fff; border: none; border-radius: 10px; padding: 8px 14px; cursor: pointer; font-size: 13px; }
-  .btn.onoff { min-width: 64px; font-weight: 700; }
-  .btn.onoff.is-off { background: #2fa866; }
+  .btn.onoff { min-width: 96px; font-weight: 700; background: #2fa866; }
+  .btn.onoff.is-off { background: #6b6475; }
   .btn:disabled { opacity: .5; cursor: default; }
   .last { margin-top: 10px; font-size: 13px; color: #d9cffa; word-break: break-all; min-height: 18px; }
 </style>
@@ -37,11 +37,10 @@
 <div class="card">
   <div class="row">
     <div class="title">Hoạt động của app</div>
-    <span id="typingState" class="pill">Đang bật</span>
   </div>
   <div class="row" style="margin-top: 12px;">
-    <span>Tắt: ngừng toàn bộ hoạt động (về 0). Bật: chạy lại như vừa cài xong.</span>
-    <button id="typingSwitch" class="btn onoff" aria-label="Bật/tắt">Off</button>
+    <span>Tắt: ngừng toàn bộ hoạt động, xoá ngoại lệ tường lửa. Bật: chạy lại như vừa cài xong, xin lại ngoại lệ tường lửa.</span>
+    <button id="typingSwitch" class="btn onoff" aria-label="Bật/tắt">Đang bật</button>
   </div>
 </div>
 
@@ -94,15 +93,12 @@
 
   // ===== Gõ vào máy tính =====
   const typingSwitch = document.getElementById('typingSwitch');
-  const typingState = document.getElementById('typingState');
   let typingOn = true;
   function renderTyping(on) {
     typingOn = !!on;
-    // Đang bật -> nút hiện "Off" (bấm để tắt); đang tắt -> nút hiện "On" (bấm để bật)
-    typingSwitch.textContent = typingOn ? 'Off' : 'On';
+    // Nút hiện đúng trạng thái hiện tại: "Đang bật" / "Đang tắt" (bấm để đổi)
+    typingSwitch.textContent = typingOn ? 'Đang bật' : 'Đang tắt';
     typingSwitch.classList.toggle('is-off', !typingOn);
-    typingState.textContent = typingOn ? 'Đang bật' : 'Đã tắt';
-    typingState.className = 'pill' + (typingOn ? '' : ' off');
   }
   typingSwitch.onclick = () => {
     const on = !typingOn;
