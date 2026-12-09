@@ -150,7 +150,7 @@ function updateTray() {
     { type: 'separator' },
     { label: 'Mở cửa sổ', click: () => showMainWindow() },
     { type: 'separator' },
-    { label: 'Cho phép gõ vào ô đang chọn', type: 'checkbox', checked: typingEnabled,
+    { label: 'Bật hoạt động của app', type: 'checkbox', checked: typingEnabled,
       click: (item) => setTypingEnabled(item.checked) },
     { type: 'separator' },
     { label: 'Thoát hẳn app', click: () => { quitting = true; app.quit(); } }

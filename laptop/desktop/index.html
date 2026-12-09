@@ -36,11 +36,11 @@
 
 <div class="card">
   <div class="row">
-    <div class="title">Gõ vào máy tính</div>
+    <div class="title">Hoạt động của app</div>
     <span id="typingState" class="pill">Đang bật</span>
   </div>
   <div class="row" style="margin-top: 12px;">
-    <span>Bật/tắt chức năng nhận chữ từ điện thoại</span>
+    <span>Tắt: ngừng toàn bộ hoạt động (về 0). Bật: chạy lại như vừa cài xong.</span>
     <button id="typingSwitch" class="btn onoff" aria-label="Bật/tắt">Off</button>
   </div>
 </div>
@@ -101,25 +101,17 @@
     // Đang bật -> nút hiện "Off" (bấm để tắt); đang tắt -> nút hiện "On" (bấm để bật)
     typingSwitch.textContent = typingOn ? 'Off' : 'On';
     typingSwitch.classList.toggle('is-off', !typingOn);
-    typingState.textContent = typingOn ? 'Đang bật' : 'Đang tắt';
+    typingState.textContent = typingOn ? 'Đang bật' : 'Đã tắt';
     typingState.className = 'pill' + (typingOn ? '' : ' off');
   }
   typingSwitch.onclick = () => {
     const on = !typingOn;
     renderTyping(on);
-    window.typerBridge.setEnabled(on);
-    // Tắt rồi bật lại: xoá phòng cũ và tạo phòng mới (giống khi mất kết nối quá 30 giây).
-    if (on) {
-      try {
-        if (staleTimer) { clearTimeout(staleTimer); staleTimer = null; }
-        if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
-        wasLinked = false;
-        logInfo('bat lai nhan du lieu: xoa phong cu, tao phong moi');
-        restartSession();
-      } catch (e) { logErr('restart-on-toggle', e); }
-    }
+    window.typerBridge.setEnabled(on); // main.js: chặn/mở gõ + chuột, cập nhật khay
+    applyAppOn(on);
   };
-  window.typerBridge.onState((s) => renderTyping(!!(s && s.enabled)));
+  // Đổi trạng thái từ khay hệ thống cũng áp dụng đúng như bấm nút trong cửa sổ.
+  window.typerBridge.onState((s) => { renderTyping(!!(s && s.enabled)); applyAppOn(!!(s && s.enabled)); });
   window.typerBridge.getState().then((s) => renderTyping(!!(s && s.enabled))).catch(() => {});
 
   // ===== Cập nhật ứng dụng =====
@@ -213,6 +205,7 @@
     presentRef.set(true).then(() => {
       logInfo('da ghi present vao phong ' + FIXED_CODE);
     }).catch((e) => {
+      if (!appRunning) return;
       logErr('present-set', e);
       const code = (e && (e.code || e.message)) || 'loi';
       setConn('off', 'Firebase từ chối ghi vào phòng (' + code + ') - kiểm tra Rules/phòng ' + FIXED_CODE);
@@ -240,7 +233,7 @@
   }
 
   function startSession() {
-    if (!db || viewerRef) return;
+    if (!db || viewerRef || !appRunning) return;
     viewerId = 'pc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
     viewerRef = db.ref('rooms').child(FIXED_CODE).child('viewers').child(viewerId);
     markPresent(viewerRef.child('present'));
@@ -399,6 +392,7 @@
   // Tạo phiên mới hoàn toàn: xoá nhánh cũ rồi đăng ký nhánh mới.
   // Điện thoại sẽ thấy đây là máy tính mới và tự kết nối, không phụ thuộc đàm phán cũ.
   function restartSession() {
+    if (!appRunning) return;
     logInfo('tao phien moi (viewer moi)');
     if (presentWatchRef) { try { presentWatchRef.off(); } catch (_) {} presentWatchRef = null; }
     if (presentTimer) { clearTimeout(presentTimer); presentTimer = null; }
@@ -422,6 +416,56 @@
     startSession();
   }
 
+  // ===== Tắt / bật toàn bộ hoạt động =====
+  // Tắt: xoá nhánh máy tính trên Firebase, đóng WebRTC, huỷ mọi hẹn giờ, ngắt hẳn Firebase -> trạng thái "về 0".
+  // Bật: nối lại Firebase và tạo phiên mới hoàn toàn, y như app vừa cài xong.
+  let appRunning = true, offToken = 0;
+  function applyAppOn(on) {
+    on = !!on;
+    if (on === appRunning) return;
+    appRunning = on;
+    try { on ? startAll() : stopAll(); } catch (e) { logErr('toggle-app', e); }
+  }
+  function stopAll() {
+    logInfo('TAT app: dung moi hoat dong');
+    for (const t of [staleTimer, retryTimer, probeTimer, presentTimer]) if (t) clearTimeout(t);
+    staleTimer = retryTimer = probeTimer = presentTimer = null;
+    wasLinked = false;
+    if (presentWatchRef) { try { presentWatchRef.off(); } catch (_) {} presentWatchRef = null; }
+    const oldRef = viewerRef;
+    if (viewerRef) {
+      try { viewerRef.off(); viewerRef.child('present').onDisconnect().cancel(); } catch (_) {}
+    }
+    closePc();
+    if (genRef) {
+      try { genRef.child('offer').off(); genRef.child('iceCandidatesHost').off(); } catch (_) {}
+      genRef = null;
+    }
+    if (hostGenRef) { try { hostGenRef.off(); } catch (_) {} }
+    viewerRef = null; hostGenRef = null; hostGenCb = null;
+    curGen = -1; offerSeen = null; lastIceSnap = null; iceSeen = new Set(); lastPing = 0;
+    lastTyped.textContent = '';
+    setConn('off', 'Đã tắt');
+    // Xoá nhánh trên Firebase xong (tối đa 2 giây) rồi mới ngắt hẳn kết nối Firebase.
+    const token = ++offToken;
+    const goOff = () => { if (!appRunning && token === offToken && db) { try { db.goOffline(); } catch (_) {} } };
+    if (oldRef && db) {
+      let done = false;
+      const fin = () => { if (!done) { done = true; goOff(); } };
+      try { oldRef.remove().then(fin, fin); } catch (_) { fin(); }
+      setTimeout(fin, 2000);
+    } else goOff();
+  }
+  function startAll() {
+    logInfo('BAT app: chay lai nhu moi cai');
+    offToken++;
+    lastTyped.textContent = '';
+    if (!db) return;
+    try { db.goOnline(); } catch (_) {}
+    setConn('connecting', 'Đang kết nối...');
+    if (!viewerRef) startSession();
+  }
+
   // Ghi log thông tin kết nối vào error.log (để chẩn đoán)
   function logInfo(msg) {
     try { window.appBridge.logError('info: ' + msg); } catch (_) {}
@@ -438,13 +482,14 @@
   // Khi Firebase kết nối (lần đầu hoặc nối lại): bắt đầu phiên, và ghi lại "present"
   if (db) {
     db.ref('.info/connected').on('value', (snap) => {
+      if (!appRunning) return;
       fbConnected = snap.val() === true;
       if (snap.val() !== true) {
         // Mất Firebase: nếu chưa nối trực tiếp với điện thoại thì báo rõ lý do.
         if (connText.textContent !== 'Đã kết nối điện thoại') setConn('connecting', 'Chưa kết nối được máy chủ Firebase - kiểm tra Internet của máy tính');
         if (!probeTimer) probeTimer = setTimeout(() => {
           probeTimer = null;
-          if (fbConnected) return;
+          if (fbConnected || !appRunning) return;
           fetch(FIREBASE_CONFIG.databaseURL + '/.json?shallow=true&limitToFirst=1', { cache: 'no-store' })
             .then((r) => { setConn('connecting', 'Chưa nối được Firebase (HTTPS tới máy chủ OK, mã ' + r.status + ') - có thể WebSocket bị chặn'); logInfo('probe https ' + r.status); })
             .catch((e) => { setConn('connecting', 'Chưa nối được Firebase - HTTPS từ app bị chặn (' + ((e && e.message) || 'loi') + ')'); logErr('probe', e); });
