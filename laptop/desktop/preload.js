@@ -19,7 +19,8 @@ contextBridge.exposeInMainWorld('localStoreBridge', {
 });
 
 contextBridge.exposeInMainWorld('appBridge', {
-  logError: (msg) => ipcRenderer.send('app:log', String(msg))
+  logError: (msg) => ipcRenderer.send('app:log', String(msg)),
+  reset: () => ipcRenderer.invoke('app:reset')
 });
 
 contextBridge.exposeInMainWorld('updateBridge', {

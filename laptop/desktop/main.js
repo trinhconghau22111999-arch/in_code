@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, dialog, session } = require('electron');
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -153,6 +153,42 @@ ipcMain.on('app:conn-state', (e, s) => {
   applyStatusVisuals();
 });
 ipcMain.on('app:log', (e, msg) => logError('renderer', msg));
+// ===== Reset: xoá toàn bộ dữ liệu + cài đặt, đưa app về như vừa cài =====
+// Dừng mọi hoạt động (xoá phòng Firebase, đóng WebRTC) -> dừng bộ gõ -> xoá thư mục dữ liệu và dữ liệu trình duyệt nhúng
+// (localStorage, IndexedDB của Firebase, cache...) -> khởi động lại app (mặc định BẬT như mới cài).
+// Ngoại lệ Tường lửa là cài đặt của Windows nên giữ nguyên (không hiện hộp UAC).
+let resetting = false;
+ipcMain.handle('app:reset', async () => {
+  if (resetting) return { ok: false, error: 'busy' };
+  const opts = {
+    type: 'warning', buttons: ['Reset', 'Huỷ'], defaultId: 1, cancelId: 1,
+    title: 'Nhận Nhập Liệu 2',
+    message: 'Reset app về như mới cài?',
+    detail: 'Toàn bộ dữ liệu và cài đặt của app sẽ bị xoá, app sẽ tự khởi động lại.'
+  };
+  const res = (mainWindow && !mainWindow.isDestroyed()) ? await dialog.showMessageBox(mainWindow, opts) : await dialog.showMessageBox(opts);
+  if (res.response !== 0) return { ok: false, cancelled: true };
+  resetting = true;
+  try {
+    await cleanupRenderer(2500);
+    typer.stop();
+    try { await session.defaultSession.clearStorageData(); } catch (e) { logError('reset-storage', e); }
+    try { await session.defaultSession.clearCache(); } catch (e) { logError('reset-cache', e); }
+    try { await session.defaultSession.clearAuthCache(); } catch (e) {}
+    try { fs.rmSync(APP_DATA_DIR, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+    catch (e) { logError('reset-files', e); }
+    try { app.setLoginItemSettings({ openAtLogin: false }); } catch (e) {}
+    quitting = true;
+    app.relaunch();
+    app.exit(0);
+    return { ok: true };
+  } catch (e) {
+    resetting = false;
+    logError('reset', e);
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+});
+
 ipcMain.handle('update:check', async () => {
   try { return Object.assign({ ok: true }, await updater.check()); }
   catch (e) { logError('update-check', e); return { ok: false, error: String(e.message || e) }; }
