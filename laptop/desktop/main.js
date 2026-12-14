@@ -156,7 +156,7 @@ ipcMain.on('app:log', (e, msg) => logError('renderer', msg));
 // ===== Reset: xoá toàn bộ dữ liệu + cài đặt, đưa app về như vừa cài =====
 // Dừng mọi hoạt động (xoá phòng Firebase, đóng WebRTC) -> dừng bộ gõ -> xoá thư mục dữ liệu và dữ liệu trình duyệt nhúng
 // (localStorage, IndexedDB của Firebase, cache...) -> khởi động lại app (mặc định BẬT như mới cài).
-// Ngoại lệ Tường lửa là cài đặt của Windows nên giữ nguyên (không hiện hộp UAC).
+// Cũng xoá ngoại lệ Tường lửa (hiện hộp UAC); sau khi mở lại, app hỏi xin ngoại lệ như lúc vừa cài.
 let resetting = false;
 ipcMain.handle('app:reset', async () => {
   if (resetting) return { ok: false, error: 'busy' };
@@ -164,7 +164,7 @@ ipcMain.handle('app:reset', async () => {
     type: 'warning', buttons: ['Reset', 'Huỷ'], defaultId: 1, cancelId: 1,
     title: 'Nhận Nhập Liệu 2',
     message: 'Reset app về như mới cài?',
-    detail: 'Toàn bộ dữ liệu và cài đặt của app sẽ bị xoá, app sẽ tự khởi động lại.'
+    detail: 'Toàn bộ dữ liệu, cài đặt và ngoại lệ Tường lửa của app sẽ bị xoá (có thể hiện hộp xin quyền Quản trị), app sẽ tự khởi động lại.'
   };
   const res = (mainWindow && !mainWindow.isDestroyed()) ? await dialog.showMessageBox(mainWindow, opts) : await dialog.showMessageBox(opts);
   if (res.response !== 0) return { ok: false, cancelled: true };
@@ -172,6 +172,7 @@ ipcMain.handle('app:reset', async () => {
   try {
     await cleanupRenderer(2500);
     typer.stop();
+    try { await removeFirewallRules(); } catch (e) { logError('reset-firewall', e); }
     try { await session.defaultSession.clearStorageData(); } catch (e) { logError('reset-storage', e); }
     try { await session.defaultSession.clearCache(); } catch (e) { logError('reset-cache', e); }
     try { await session.defaultSession.clearAuthCache(); } catch (e) {}
@@ -179,7 +180,7 @@ ipcMain.handle('app:reset', async () => {
     catch (e) { logError('reset-files', e); }
     try { app.setLoginItemSettings({ openAtLogin: false }); } catch (e) {}
     quitting = true;
-    app.relaunch();
+    app.relaunch({ args: process.argv.slice(1).concat(['--after-reset']) });
     app.exit(0);
     return { ok: true };
   } catch (e) {
@@ -341,4 +342,6 @@ app.whenReady().then(() => {
   try { app.setLoginItemSettings({ openAtLogin: false }); } catch (e) {}
   createWindow();
   createTray();
+  // Vừa reset xong: hỏi xin ngoại lệ Tường lửa như lúc vừa cài (nếu Tường lửa đang bật).
+  if (process.argv.includes('--after-reset')) fwQueue = fwQueue.then(askAddFirewallRules).catch((e) => logError('firewall', e));
 });
