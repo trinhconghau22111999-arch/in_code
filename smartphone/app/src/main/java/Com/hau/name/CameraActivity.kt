@@ -272,16 +272,17 @@ class CameraActivity : AppCompatActivity() {
         }
     }
 
-    /** Bat dich vu giu ket noi voi may tinh bang ma CO DINH [FIXED_ROOM_CODE]. Goi lai nhieu lan van an toan. */
+    /** Bat dich vu giu ket noi voi may tinh bang ma hien tai ([loadRoomCode]). Goi lai nhieu lan van an toan. */
     private fun startConnectionService() {
+        val code = loadRoomCode(this)
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
             .putBoolean(KEY_SESSION_ACTIVE, true).apply()
         ContextCompat.startForegroundService(this, Intent(this, CameraStreamService::class.java).apply {
-            putExtra(CameraStreamService.EXTRA_ROOM_CODE, FIXED_ROOM_CODE)
+            putExtra(CameraStreamService.EXTRA_ROOM_CODE, code)
         })
         // Chi cap nhat 2 truong (KHONG ghi de ca node phong) de khong xoa danh sach may tinh dang cho.
         Com.hau.name.webrtc.RoomDb.instance().reference
-            .child("rooms").child(FIXED_ROOM_CODE).updateChildren(
+            .child("rooms").child(code).updateChildren(
                 mapOf("status" to "waiting", "consentGivenAt" to System.currentTimeMillis())
             ).addOnFailureListener { e ->
                 Toast.makeText(this, "Không thể ghi trạng thái phòng lên máy chủ: ${e.message}",
@@ -800,14 +801,46 @@ class CameraActivity : AppCompatActivity() {
         btnTorch.setTextColor(if (torchOn) Color.YELLOW else Color.WHITE)
     }
 
-    /** Chạm vào thanh đèn: hiện hộp chẩn đoán, chỉ rõ bước đang kẹt. */
+    /** Chạm vào thanh đèn: hiện hộp chẩn đoán, chỉ rõ bước đang kẹt. Nút trung tính bên trái = Đổi mã kết nối. */
     private fun showDiagnostics() {
         val text = CameraStreamService.instance?.diagnosticsText()
             ?: "Dịch vụ kết nối chưa chạy. Hãy mở lại app và kiểm tra thông báo 'Đang chạy nền'."
         android.app.AlertDialog.Builder(this)
             .setTitle("Chẩn đoán kết nối")
             .setMessage(text)
+            .setNeutralButton("Đổi mã") { _, _ -> showChangeRoomCodeDialog() }
             .setPositiveButton("Đóng", null)
+            .show()
+    }
+
+    /** Hộp nhập mã kết nối mới. Mã phải giống hệt mã đang đặt trên máy tính. */
+    private fun showChangeRoomCodeDialog() {
+        val current = loadRoomCode(this)
+        val input = android.widget.EditText(this@CameraActivity).apply {
+            setText(current)
+            setSelection(current.length)
+            hint = "Mã kết nối"
+            isSingleLine = true
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Đổi mã kết nối")
+            .setMessage("Mã này phải giống hệt mã đang đặt trên máy tính.")
+            .setView(input)
+            .setPositiveButton("Lưu") { _, _ ->
+                val code = input.text.toString().trim()
+                when {
+                    !isValidRoomCode(code) ->
+                        toast("Mã không hợp lệ: tối đa 40 ký tự, không có khoảng trắng và không chứa . # \$ [ ] /")
+                    code == current -> toast("Mã không thay đổi.")
+                    else -> {
+                        saveRoomCode(this@CameraActivity, code)
+                        // Dich vu dang chay se tu chuyen sang phong moi (xem CameraStreamService.switchRoom).
+                        startConnectionService()
+                        toast("Đã đổi mã kết nối thành: $code")
+                    }
+                }
+            }
+            .setNegativeButton("Huỷ", null)
             .show()
     }
 
@@ -881,9 +914,24 @@ class CameraActivity : AppCompatActivity() {
         /** Cung 1 ma duoc xu ly lai sau ngan nay (ma KHAC thi xu ly ngay). */
         private const val SAME_CODE_COOLDOWN_MS = 800L
         private const val NOT_CONNECTED_TOAST_GAP_MS = 2000L
-        /** Ma ghep noi CO DINH, dung chung voi app may tinh. */
+        /** Ma ghep noi mac dinh (lan dau cai app). Nguoi dung co the doi, phai trung voi may tinh. */
         const val FIXED_ROOM_CODE = "TranThanhTung"
         const val PREFS_NAME = "may_quet"
+        private const val KEY_ROOM_CODE = "room_code"
+
+        /** Ma ghep noi dang dung (da luu, hoac mac dinh). */
+        fun loadRoomCode(context: android.content.Context): String =
+            context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                .getString(KEY_ROOM_CODE, null)?.takeIf { isValidRoomCode(it) } ?: FIXED_ROOM_CODE
+
+        fun saveRoomCode(context: android.content.Context, code: String) {
+            context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                .edit().putString(KEY_ROOM_CODE, code).apply()
+        }
+
+        /** Mã dùng làm tên nhánh trên Firebase: 1-40 ký tự, không khoảng trắng, không . # $ [ ] / */
+        fun isValidRoomCode(code: String): Boolean =
+            code.length in 1..40 && code.none { it.isWhitespace() || it in ".#\$[]/" }
         /** true khi app dang chay that - BootReceiver dung de tu bat lai dich vu sau khi khoi dong may. */
         const val KEY_SESSION_ACTIVE = "session_active"
     }

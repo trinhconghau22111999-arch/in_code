@@ -122,9 +122,8 @@ class CameraStreamService : Service() {
             stopSharingNow()
             return START_NOT_STICKY
         }
-        // Khi hệ thống tự bật lại dịch vụ (intent = null) thì dùng mã cố định.
-        roomCode = intent?.getStringExtra(EXTRA_ROOM_CODE) ?: roomCode ?: CameraActivity.FIXED_ROOM_CODE
-        val code = roomCode!!
+        // Mã phòng: lấy từ intent; nếu hệ thống tự bật lại (intent = null) thì dùng mã đã lưu trong máy.
+        val code = intent?.getStringExtra(EXTRA_ROOM_CODE) ?: roomCode ?: CameraActivity.loadRoomCode(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -135,9 +134,13 @@ class CameraStreamService : Service() {
 
         if (!viewersWatchStarted) {
             viewersWatchStarted = true
+            roomCode = code
             peerFactory = peerFactory ?: PeerConnectionManager.createFactory(this)
             watchViewers(code)
             watchFirebaseStatus()
+        } else if (code != roomCode) {
+            // Người dùng vừa đổi mã kết nối: chuyển sang phòng mới ngay, không khởi động lại dịch vụ.
+            switchRoom(code)
         }
         // Bị hệ thống giết thì tự bật lại để giữ kết nối sẵn.
         return START_STICKY
@@ -242,7 +245,25 @@ class CameraStreamService : Service() {
         stopSelf()
     }
 
-    /** Ref tới danh sách máy tính của phòng cố định. */
+    /**
+     * Đổi sang phòng [newCode]: ngắt mọi máy tính đang nối ở phòng cũ, dọn phòng cũ trên Firebase,
+     * rồi theo dõi máy tính trong phòng mới. Máy tính ở phòng cũ sẽ tự mất kết nối.
+     */
+    private fun switchRoom(newCode: String) {
+        Log.d(TAG, "Đổi mã phòng: $roomCode -> $newCode")
+        viewersChildListener?.let { viewersListenerRef?.removeEventListener(it) }
+        viewersChildListener = null
+        viewersListenerRef = null
+        viewerConns.values.forEach { releaseConn(it) }
+        viewerConns.clear()
+        markRoomEnded() // dọn phòng CŨ (roomCode vẫn là mã cũ tại thời điểm này)
+        roomCode = newCode
+        rulesError = null
+        watchViewers(newCode)
+        notifyStatusListeners()
+    }
+
+    /** Ref tới danh sách máy tính của phòng hiện tại. */
     private fun viewersRef(code: String): DatabaseReference =
         RoomDb.instance().reference.child("rooms").child(code).child("viewers")
 
@@ -432,7 +453,7 @@ class CameraStreamService : Service() {
         notifyStatusListeners()
     }
 
-    /** Chỉ đánh dấu phòng đã đóng và dọn danh sách máy tính — mã cố định KHÔNG bị xoá. */
+    /** Chỉ đánh dấu phòng đã đóng và dọn danh sách máy tính — mã phòng KHÔNG bị xoá. */
     private fun markRoomEnded() {
         roomCode?.let { code ->
             val roomRef = RoomDb.instance().reference.child("rooms").child(code)

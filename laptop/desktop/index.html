@@ -21,7 +21,17 @@
   .dot { width: 10px; height: 10px; border-radius: 50%; background: #777; }
   .dot.connecting { background: #ffbe00; }
   .dot.connected { background: #00c85a; }
-  .code { font-size: 22px; letter-spacing: 6px; font-weight: 700; margin: 12px 0 6px; color: #fff; }
+  [hidden] { display: none !important; }
+  .code-row { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px; min-height: 36px; }
+  .code { font-size: 22px; letter-spacing: 6px; font-weight: 700; color: #fff; word-break: break-all; }
+  .pencil { background: transparent; border: none; color: #b9a7e8; cursor: pointer; padding: 6px; border-radius: 8px; display: flex; flex-shrink: 0; margin-left: auto; }
+  .pencil:hover { background: #2a1d4f; color: #fff; }
+  .pencil svg { width: 20px; height: 20px; }
+  .code-edit { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; flex-wrap: wrap; }
+  .code-input { flex: 1; min-width: 160px; font-size: 18px; letter-spacing: 3px; font-weight: 700; color: #fff; background: #0b0618; border: 1px solid #5b44a8; border-radius: 10px; padding: 7px 10px; outline: none; }
+  .code-input:focus { border-color: #8b3dff; }
+  .btn.ghost { background: #2a2430; color: #ddd; }
+  .code-err { color: #ff8a8a; font-size: 12px; width: 100%; min-height: 16px; }
   .muted { color: #9d8cc9; font-size: 12px; line-height: 1.5; }
   .btn { background: #8b3dff; color: #fff; border: none; border-radius: 10px; padding: 8px 14px; cursor: pointer; font-size: 13px; }
   .btn.onoff { min-width: 96px; font-weight: 700; background: #2fa866; }
@@ -55,8 +65,19 @@
 <div class="card">
   <div class="title">Kết nối điện thoại</div>
   <div class="status"><span id="connDot" class="dot"></span><span id="connText">Chưa kết nối</span></div>
-  <div class="code">TranThanhTung</div>
-  <div class="muted">Chỉ kết nối khi điện thoại và máy tính dùng chung Wi-Fi (hoặc hotspot).</div>
+  <div id="codeView" class="code-row">
+    <div id="codeText" class="code">TranThanhTung</div>
+    <button id="codeEditBtn" class="pencil" title="Đổi mã kết nối" aria-label="Đổi mã kết nối">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+    </button>
+  </div>
+  <div id="codeEdit" class="code-edit" hidden>
+    <input id="codeInput" class="code-input" maxlength="40" spellcheck="false" autocomplete="off" aria-label="Mã kết nối mới">
+    <button id="codeSave" class="btn">Lưu</button>
+    <button id="codeCancel" class="btn ghost">Huỷ</button>
+    <div id="codeErr" class="code-err"></div>
+  </div>
+  <div class="muted">Chỉ kết nối khi điện thoại và máy tính dùng chung Wi-Fi (hoặc hotspot). Mã phải giống mã đặt trên điện thoại (chạm thanh đèn trên màn quét → Đổi mã).</div>
   <div id="lastTyped" class="last"></div>
 </div>
 
@@ -73,7 +94,10 @@
 (function () {
   'use strict';
 
-  const FIXED_CODE = 'TranThanhTung';
+  // Mã phòng mặc định; người dùng có thể đổi bằng biểu tượng cây bút (lưu trong máy, không mất khi tắt app)
+  const DEFAULT_CODE = 'TranThanhTung';
+  const STORE_CODE_KEY = 'cam-room-codes';
+  let roomCode = DEFAULT_CODE;
   const LAN_ONLY = true;
   const CAM_ICE_SERVERS = [];
   const FIREBASE_CONFIG = {
@@ -211,12 +235,12 @@
   function markPresent(presentRef) {
     presentRef.onDisconnect().remove().catch((e) => logErr('present-onDisconnect', e));
     presentRef.set(true).then(() => {
-      logInfo('da ghi present vao phong ' + FIXED_CODE);
+      logInfo('da ghi present vao phong ' + roomCode);
     }).catch((e) => {
       if (!appRunning) return;
       logErr('present-set', e);
       const code = (e && (e.code || e.message)) || 'loi';
-      setConn('off', 'Firebase từ chối ghi vào phòng (' + code + ') - kiểm tra Rules/phòng ' + FIXED_CODE);
+      setConn('off', 'Firebase từ chối ghi vào phòng (' + code + ') - kiểm tra Rules/phòng ' + roomCode);
     });
   }
 
@@ -243,7 +267,7 @@
   function startSession() {
     if (!db || viewerRef || !appRunning) return;
     viewerId = 'pc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
-    viewerRef = db.ref('rooms').child(FIXED_CODE).child('viewers').child(viewerId);
+    viewerRef = db.ref('rooms').child(roomCode).child('viewers').child(viewerId);
     markPresent(viewerRef.child('present'));
     setConn('connecting', 'Đang chờ điện thoại...');
     hostGenRef = viewerRef.child('hostGeneration');
@@ -497,7 +521,8 @@
   }, 5000);
 
   // Khi Firebase kết nối (lần đầu hoặc nối lại): bắt đầu phiên, và ghi lại "present"
-  if (db) {
+  function startFirebaseWatch() {
+    if (!db) return;
     db.ref('.info/connected').on('value', (snap) => {
       if (!appRunning) return;
       fbConnected = snap.val() === true;
@@ -517,6 +542,71 @@
       markPresent(viewerRef.child('present'));
     });
   }
+
+  // ===== Mã kết nối: đọc mã đã lưu rồi mới bật Firebase (để không mở phòng mặc định trước) =====
+  const codeView = document.getElementById('codeView');
+  const codeEditBtn = document.getElementById('codeEditBtn');
+  const codeText = document.getElementById('codeText');
+  const codeEdit = document.getElementById('codeEdit');
+  const codeInput = document.getElementById('codeInput');
+  const codeErr = document.getElementById('codeErr');
+  function isValidCode(c) {
+    return typeof c === 'string' && c.length >= 1 && c.length <= 40 && !/[\s.#$\[\]\/]/.test(c);
+  }
+  function renderCode() { codeText.textContent = roomCode; }
+  function saveCode(c) {
+    try { window.localStoreBridge.set(STORE_CODE_KEY, c); } catch (e) { logErr('save-code', e); }
+  }
+  function showCodeEdit(on) {
+    codeView.hidden = on;
+    codeEdit.hidden = !on;
+    codeErr.textContent = '';
+    if (on) { codeInput.value = roomCode; codeInput.focus(); codeInput.select(); }
+  }
+  // Đổi mã: dừng phiên cũ (xoá máy tính ở phòng cũ), rồi mở phiên mới ở phòng mới nếu app đang bật
+  function changeRoomCode(newCode) {
+    if (newCode === roomCode) return;
+    const wasOn = appRunning;
+    roomCode = newCode;
+    saveCode(newCode);
+    renderCode();
+    logInfo('doi ma phong sang ' + newCode);
+    if (wasOn) {
+      appRunning = false;
+      try { stopAll(); } catch (e) { logErr('change-code-stop', e); }
+      appRunning = true;
+      startAll();
+    }
+  }
+  codeEditBtn.onclick = () => showCodeEdit(true);
+  document.getElementById('codeCancel').onclick = () => showCodeEdit(false);
+  function commitCodeEdit() {
+    const c = codeInput.value.trim();
+    if (!isValidCode(c)) {
+      codeErr.textContent = 'Mã không hợp lệ: tối đa 40 ký tự, không khoảng trắng và không chứa . # $ [ ] /';
+      return;
+    }
+    showCodeEdit(false);
+    changeRoomCode(c);
+  }
+  document.getElementById('codeSave').onclick = commitCodeEdit;
+  codeInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') commitCodeEdit();
+    else if (e.key === 'Escape') showCodeEdit(false);
+  });
+
+  renderCode();
+  (function loadSavedCodeThenStart() {
+    let p;
+    try { p = window.localStoreBridge.getAll([STORE_CODE_KEY]); } catch (_) { p = Promise.resolve(null); }
+    Promise.resolve(p).then((all) => {
+      const saved = all && all[STORE_CODE_KEY];
+      if (isValidCode(saved)) roomCode = saved;
+    }).catch((e) => logErr('load-code', e)).then(() => {
+      renderCode();
+      startFirebaseWatch();
+    });
+  })();
 })();
 </script>
 </body>

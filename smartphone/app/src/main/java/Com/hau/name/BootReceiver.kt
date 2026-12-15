@@ -16,7 +16,7 @@ class BootReceiver : BroadcastReceiver() {
         val prefs = context.getSharedPreferences(CameraActivity.PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(CameraActivity.KEY_SESSION_ACTIVE, false)) return
         val serviceIntent = Intent(context, CameraStreamService::class.java).apply {
-            putExtra(CameraStreamService.EXTRA_ROOM_CODE, CameraActivity.FIXED_ROOM_CODE)
+            putExtra(CameraStreamService.EXTRA_ROOM_CODE, CameraActivity.loadRoomCode(context))
         }
         ContextCompat.startForegroundService(context, serviceIntent)
     }
