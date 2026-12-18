@@ -34,6 +34,8 @@ private const val STALE_VIEWER_MS = 45_000L
 /** Mất kết nối: thử nối lại mỗi 3 giây, tối đa 30 giây. */
 private const val RETRY_INTERVAL_MS = 3_000L
 private const val RETRY_WINDOW_MS = 30_000L
+private const val RETRY_MIN_ATTEMPTS = 3
+private const val SLOW_RETRY_INTERVAL_MS = 20_000L
 
 /** Mỗi lần đàm phán được chờ tối đa bấy nhiêu ms trước khi huỷ làm lại (3s quá ngắn: huỷ cả lúc đang nối dở). */
 private const val HANDSHAKE_TIMEOUT_MS = 10_000L
@@ -420,9 +422,9 @@ class CameraStreamService : Service() {
      * (không làm trong callback của WebRTC) để tránh treo/crash khi dispose.
      */
     /**
-     * Mất kết nối: thử nối lại với CÙNG phòng mỗi 1 giây, trong 30 giây.
-     * Hết 30 giây vẫn không nối được: xoá kết nối với máy tính cũ (và nhánh của nó trên Firebase),
-     * rồi chờ kết nối mới (máy tính sẽ đăng ký lại và điện thoại kết nối như lần đầu).
+     * Mất kết nối: thử nối lại với CÙNG phòng mỗi 3 giây (ít nhất 3 lần thật, và trong 30 giây).
+     * Quá mức đó vẫn chưa nối được: thử thưa hơn (mỗi 20 giây) cho tới khi nối được hoặc máy tính rời hẳn khỏi Firebase
+     * (không còn xoá nhánh của máy tính, tránh bỏ cuộc khi điện thoại vừa thức dậy sau khi ngủ sâu).
      */
     private fun scheduleReconnectForViewer(code: String, conn: ViewerConn) {
         if (stopping || conn.removed) return
@@ -439,17 +441,13 @@ class CameraStreamService : Service() {
         }
         conn.reconnectRunnable?.let { handler.removeCallbacks(it) }
 
-        if (now - conn.retryStartedAt >= RETRY_WINDOW_MS) {
-            Log.w(TAG, "Hết 30s không nối được ${conn.viewerId} - xoá kết nối cũ, chờ kết nối mới")
-            conn.removed = true
-            conn.retryStartedAt = 0L
-            viewerConns.remove(conn.viewerId, conn)
-            viewersRef(code).child(conn.viewerId).removeValue()
-            notifyStatusListeners()
-            return
-        }
+        // Khong bo cuoc: may ngu sau (Doze) roi thuc day thi dong ho da qua 30s nhung chua he thu lan nao.
+        // Phai thu it nhat RETRY_MIN_ATTEMPTS lan that; het cua so 30s thi thu thua hon (SLOW_RETRY_INTERVAL_MS), khong xoa nhanh cua may tinh.
+        conn.reconnectAttempt++
+        val fast = now - conn.retryStartedAt < RETRY_WINDOW_MS || conn.reconnectAttempt <= RETRY_MIN_ATTEMPTS
+        val delayMs = if (fast) RETRY_INTERVAL_MS else SLOW_RETRY_INTERVAL_MS
 
-        conn.reconnectRunnable?.let { handler.postDelayed(it, RETRY_INTERVAL_MS) }
+        conn.reconnectRunnable?.let { handler.postDelayed(it, delayMs) }
         notifyStatusListeners()
     }
 
