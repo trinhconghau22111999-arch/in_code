@@ -673,23 +673,7 @@ class CameraActivity : AppCompatActivity() {
             ActivityCompat.requestPermissions(
                 this, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQUEST_CODE_STORAGE
             )
-        } else {
-            maybeAskIgnoreBattery()
         }
-    }
-
-    /** Xin bo gioi han pin (1 lan) de may khong cat mang khi ngu qua dem -> dich vu giu ket noi voi may tinh khong bi dut. */
-    private fun maybeAskIgnoreBattery() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        val sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        if (sp.getBoolean("asked_ignore_battery", false)) return
-        try {
-            val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
-            if (pm.isIgnoringBatteryOptimizations(packageName)) return
-            sp.edit().putBoolean("asked_ignore_battery", true).apply()
-            startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                .setData(android.net.Uri.parse("package:$packageName")))
-        } catch (e: Exception) { }
     }
 
     private fun applyScanZoom() {
